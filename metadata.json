@@ -1,0 +1,6 @@
+{
+  "name": "Lokasiku",
+  "description": "Aplikasi berbagi lokasi keluarga real-time dengan zona aman, SOS darurat offline via SMS, tema gelap/terang, dan 11 bahasa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
