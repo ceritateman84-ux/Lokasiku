@@ -32,11 +32,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -60,7 +58,6 @@ class LocationSharingService : Service() {
     private var lastSpeedAlertMs: Long = 0L
     private val notifiedInviteIds = mutableSetOf<String>()
     private val notifiedActivityIds = mutableSetOf<String>()
-    private var initialInvitesLoaded = false
     private var initialActivityLoaded = false
 
     companion object {
@@ -292,6 +289,7 @@ class LocationSharingService : Service() {
     private fun startBackgroundCloudListeners() {
         listenersJob?.cancel()
         val uid = Firebase.auth.currentUser?.uid ?: return
+        val confirmedPhoneFlow = kotlinx.coroutines.flow.MutableStateFlow("")
         listenersJob = scope.launch {
             launch {
                 cloudRepository.observeOwnProfile(uid)
@@ -299,24 +297,25 @@ class LocationSharingService : Service() {
                     .collect { profile ->
                         if (profile != null) {
                             friendUids = profile.friendUids
+                            confirmedPhoneFlow.value = profile.phoneNormalized
                         }
                     }
             }
             launch {
-                settingsStore.settingsFlow
-                    .map { PhoneUtils.normalizePhone(it.userPhone) }
-                    .distinctUntilChanged()
+                confirmedPhoneFlow
                     .flatMapLatest { phone ->
-                        if (phone.length >= 6) cloudRepository.observeIncomingInvites(phone)
-                        else flowOf(emptyList())
+                        if (phone.length >= 6) {
+                            cloudRepository.observeIncomingInvites(phone)
+                                .catch { e ->
+                                    Log.w(TAG, "invite listener error", e)
+                                    emit(emptyList())
+                                }
+                        } else {
+                            flowOf(emptyList())
+                        }
                     }
                     .catch { e -> Log.w(TAG, "invite listener stopped", e) }
                     .collect { invites ->
-                        if (!initialInvitesLoaded) {
-                            initialInvitesLoaded = true
-                            invites.forEach { notifiedInviteIds.add(it.id) }
-                            return@collect
-                        }
                         invites.forEach { invite ->
                             if (notifiedInviteIds.add(invite.id)) {
                                 SosHelper.showAlertNotification(

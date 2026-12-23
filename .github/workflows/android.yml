@@ -38,12 +38,10 @@ jobs:
           if [ -n "$SDK_ROOT" ] && [ -x "$SDKMANAGER" ]; then
             echo "Using Android SDK at: $SDK_ROOT"
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" --update || true
             "$SDKMANAGER" "platform-tools" || true
             "$SDKMANAGER" "platforms;android-36" || true
             "$SDKMANAGER" "platforms;android-37.0" || "$SDKMANAGER" "platforms;android-37" || true
             "$SDKMANAGER" "build-tools;37.0.0" || "$SDKMANAGER" "build-tools;36.0.0" || true
-            # Workaround when API 37 is installed as android-37.0 vs android-37
             if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
               ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
             elif [ -d "$SDK_ROOT/platforms/android-37" ] && [ ! -e "$SDK_ROOT/platforms/android-37.0" ]; then
@@ -55,6 +53,15 @@ jobs:
             ls -la "$SDK_ROOT/build-tools" || true
           else
             echo "Warning: sdkmanager not found at $SDKMANAGER"
+          fi
+
+      - name: Check Firebase config
+        shell: bash
+        run: |
+          if [ -f app/google-services.json ]; then
+            echo "Found app/google-services.json"
+          else
+            echo "WARNING: app/google-services.json is missing — compiling safely without hardcoded default_web_client_id"
           fi
 
       - name: Prepare debug keystore
@@ -79,23 +86,37 @@ jobs:
         id: build_apk
         shell: bash
         run: |
+          set -o pipefail
+          CMD="gradle"
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             echo "Building with Gradle wrapper (./gradlew)"
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            CMD="./gradlew"
           else
             echo "Building with setup-gradle (gradle 9.3.1)"
-            gradle :app:assembleDebug --no-daemon --stacktrace
           fi
+          if ! $CMD :app:assembleDebug --no-daemon --console=plain > build.log 2>&1; then
+            echo "=== FULL ERROR SUMMARY ==="
+            grep -nE "^(e: |FAILURE:|> |What went wrong:|Caused by:)" build.log | tail -n 60 || tail -n 80 build.log
+            exit 1
+          fi
+          tail -n 30 build.log
 
       - name: Run unit tests (JDK 21)
         shell: bash
         run: |
+          set -o pipefail
+          CMD="gradle"
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
-            ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
-          else
-            gradle :app:testDebugUnitTest --no-daemon --stacktrace
+            chmod +x ./gradlew
+            CMD="./gradlew"
           fi
+          if ! $CMD :app:testDebugUnitTest --no-daemon --console=plain > test.log 2>&1; then
+            echo "=== TEST ERROR SUMMARY ==="
+            grep -nE "^(e: |FAILURE:|> |FAILED|Caused by:)" test.log | tail -n 60 || tail -n 80 test.log
+            exit 1
+          fi
+          tail -n 25 test.log
 
       - name: Upload Debug APK
         if: steps.build_apk.outcome == 'success'

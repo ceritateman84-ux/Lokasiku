@@ -239,15 +239,14 @@ class LokasikuViewModel(
                 }
         }
 
-        // 3. Incoming friend invites by normalized WA phone (auto-rebinds if user edits phone)
+        // 3. Incoming friend invites driven by confirmed cloud profile phone
+        // (avoids PERMISSION_DENIED race on first signup and auto-rebinds on phone edit)
         viewModelScope.launch {
-            repository.userSettings
-                .map { PhoneUtils.normalizePhone(it.userPhone) }
+            _ownProfile
+                .map { it?.phoneNormalized.orEmpty() }
                 .distinctUntilChanged()
                 .flatMapLatest { normPhone ->
-                    if (normPhone.length >= 6 && profileReadyOnCloud) {
-                        cloudRepository.observeIncomingInvites(normPhone)
-                    } else if (normPhone.length >= 6) {
+                    if (normPhone.length >= 6) {
                         cloudRepository.observeIncomingInvites(normPhone)
                             .catch { e ->
                                 if (e is CancellationException) throw e
@@ -264,24 +263,20 @@ class LokasikuViewModel(
                 }
                 .collect { invites ->
                     _incomingInvites.value = invites
-                    if (!initialIncomingDone) {
-                        initialIncomingDone = true
-                        invites.forEach { knownIncomingIds.add(it.id) }
-                    } else {
-                        invites.forEach { inv ->
-                            if (knownIncomingIds.add(inv.id)) {
-                                val title = "Permintaan Pertemanan Baru"
-                                val body = "${inv.fromAvatarEmoji} ${inv.fromName} (+${inv.fromPhone}) ingin terhubung."
-                                SosHelper.showAlertNotification(
-                                    appContext,
-                                    id = 5000 + (inv.id.hashCode() and 0x7FFF),
-                                    title = title,
-                                    body = body
-                                )
-                                _events.emit(UiEvent.Snackbar("🔔 $title dari ${inv.fromName}"))
-                            }
+                    invites.forEach { inv ->
+                        if (knownIncomingIds.add(inv.id)) {
+                            val title = "Permintaan Pertemanan Baru"
+                            val body = "${inv.fromAvatarEmoji} ${inv.fromName} (+${inv.fromPhone}) ingin terhubung di Lokasiku."
+                            SosHelper.showAlertNotification(
+                                appContext,
+                                id = 5000 + (inv.id.hashCode() and 0x7FFF),
+                                title = title,
+                                body = body
+                            )
+                            _events.emit(UiEvent.Snackbar("🔔 $title dari ${inv.fromName}"))
                         }
                     }
+                    initialIncomingDone = true
                 }
         }
 
