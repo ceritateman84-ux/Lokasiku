@@ -66,12 +66,13 @@ import com.example.ui.theme.ThemeMode
 fun OnboardingScreen(
     currentLanguage: AppLanguage,
     currentTheme: ThemeMode,
+    initialName: String = "",
     onSelectLanguage: (AppLanguage) -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onComplete: (name: String, phone: String) -> Unit
 ) {
     val s = LocalAppStrings.current
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(initialName) }
     var phone by rememberSaveable { mutableStateOf("+62") }
     var nameError by remember { mutableStateOf<String?>(null) }
     var phoneError by remember { mutableStateOf<String?>(null) }

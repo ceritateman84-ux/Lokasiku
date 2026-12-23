@@ -54,6 +54,16 @@ class LocationTracker(private val context: Context) {
         return fine || coarse
     }
 
+    fun hasBackgroundLocationPermission(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            return hasLocationPermission()
+        }
+        return ContextCompat.checkSelfPermission(
+            appContext,
+            android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun readBatteryStatus(): Pair<Int?, Boolean> {
         val bm = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         val intent = appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))

@@ -36,6 +36,8 @@ data class UserSettings(
     val vipExpiresAtMs: Long = 0L,
     val lowBatteryAlertEnabled: Boolean = false,
     val speedAlertKmh: Int = 0, // 0 = disabled, e.g. 60 / 80 / 100 km/h
+    val bgConsent24h: Boolean = false,
+    val bgConsentAtMs: Long = 0L,
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -58,6 +60,8 @@ class SettingsDataStore(private val context: Context) {
         val VIP_EXPIRES_AT = longPreferencesKey("vip_expires_at_ms")
         val LOW_BATTERY_ALERT = booleanPreferencesKey("low_battery_alert_enabled")
         val SPEED_ALERT_KMH = intPreferencesKey("speed_alert_kmh")
+        val BG_CONSENT_24H = booleanPreferencesKey("bg_consent_24h")
+        val BG_CONSENT_AT_MS = longPreferencesKey("bg_consent_at_ms")
     }
 
     val settingsFlow: Flow<UserSettings> = context.lokasikuDataStore.data.map { p ->
@@ -79,6 +83,8 @@ class SettingsDataStore(private val context: Context) {
             vipExpiresAtMs = p[Keys.VIP_EXPIRES_AT] ?: 0L,
             lowBatteryAlertEnabled = p[Keys.LOW_BATTERY_ALERT] ?: false,
             speedAlertKmh = p[Keys.SPEED_ALERT_KMH] ?: 0,
+            bgConsent24h = p[Keys.BG_CONSENT_24H] ?: false,
+            bgConsentAtMs = p[Keys.BG_CONSENT_AT_MS] ?: 0L,
         )
     }
 
@@ -155,6 +161,13 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setSpeedAlertKmh(kmh: Int) {
         context.lokasikuDataStore.edit { it[Keys.SPEED_ALERT_KMH] = kmh.coerceIn(0, 180) }
+    }
+
+    suspend fun setBgConsent24h(accepted: Boolean) {
+        context.lokasikuDataStore.edit { p ->
+            p[Keys.BG_CONSENT_24H] = accepted
+            p[Keys.BG_CONSENT_AT_MS] = if (accepted) System.currentTimeMillis() else 0L
+        }
     }
 
     suspend fun resetProfileData() {

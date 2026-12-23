@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
@@ -99,7 +101,9 @@ import com.example.ui.theme.ThemeMode
 @Composable
 fun ProfileScreen(
     settings: UserSettings,
+    userEmail: String,
     telemetry: DeviceTelemetry,
+    hasBackgroundPermission: Boolean,
     familyCount: Int,
     zonesCount: Int,
     emergencyCount: Int,
@@ -108,12 +112,16 @@ fun ProfileScreen(
     onSetAvatarUri: (String) -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
-    onToggleSharing: (Boolean) -> Unit,
+    onEnable24hSharing: () -> Unit,
+    onDisableSharing: () -> Unit,
+    onRevokeBgConsent: () -> Unit,
+    onRefreshPermissions: () -> Unit,
     onSetUpdateInterval: (Int) -> Unit,
     onSetOfflineSmsFallback: (Boolean) -> Unit,
     onSetSosTemplate: (String) -> Unit,
     onSetLowBatteryAlert: (Boolean) -> Unit,
     onSetSpeedAlertKmh: (Int) -> Unit,
+    onSignOut: () -> Unit,
     onResetData: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -124,6 +132,7 @@ fun ProfileScreen(
     var showAvatarSheet by remember { mutableStateOf(false) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showLocationSheet by remember { mutableStateOf(false) }
+    var showBgConsentDialog by remember { mutableStateOf(false) }
     var showThemeSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
@@ -150,6 +159,26 @@ fun ProfileScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { /* handled gracefully */ }
 
+    val bgPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        onRefreshPermissions()
+        onEnable24hSharing()
+    }
+
+    val fgLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        onRefreshPermissions()
+        if (granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBackgroundPermission) {
+            bgPermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        } else if (granted) {
+            onEnable24hSharing()
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(s.profileTitle, style = MaterialTheme.typography.headlineMedium) },
@@ -163,7 +192,7 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Vibrant Gradient Profile Hero Card
@@ -311,8 +340,14 @@ fun ProfileScreen(
                     SettingRow(
                         icon = Icons.Rounded.LocationOn,
                         iconTint = AccentCyan,
-                        title = s.locationSharingSetting,
-                        subtitle = "${if (settings.sharingEnabled) s.sharingActive else s.sharingPaused} • ${settings.updateIntervalSeconds}${s.secondsShort}",
+                        title = "Berbagi Peta 24 Jam (Latar Belakang)",
+                        subtitle = when {
+                            settings.sharingEnabled && settings.bgConsent24h && hasBackgroundPermission ->
+                                "Aktif 24 jam • interval ${settings.updateIntervalSeconds}${s.secondsShort}"
+                            settings.sharingEnabled && settings.bgConsent24h ->
+                                "Persetujuan aktif • ketuk untuk izinkan latar belakang"
+                            else -> "Nonaktif • wajib centang ketentuan sebelum aktif"
+                        },
                         onClick = { showLocationSheet = true },
                         testTag = "setting_location_sharing"
                     )
@@ -361,33 +396,43 @@ fun ProfileScreen(
                 }
             }
 
-            // Local storage info card
+            // Connected Google Account card
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                color = AccentIndigo.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, AccentIndigo.copy(alpha = 0.25f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Security,
+                        imageVector = Icons.Rounded.AccountCircle,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary
+                        tint = AccentIndigo,
+                        modifier = Modifier.size(28.dp)
                     )
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = s.storageNoteTitle,
+                            text = "Akun Google Tersambung",
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = s.storageNoteBody,
+                            text = userEmail.ifBlank { "Sinkronisasi real-time aktif" },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    TextButton(
+                        onClick = onSignOut,
+                        modifier = Modifier.testTag("sign_out_button")
+                    ) {
+                        Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp), tint = AccentCoral)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Keluar", color = AccentCoral, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -577,17 +622,62 @@ fun ProfileScreen(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(s.locationSharingSetting, style = MaterialTheme.typography.titleLarge)
+                Text("Berbagi Peta 24 Jam", style = MaterialTheme.typography.titleLarge)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (settings.sharingEnabled) s.sharingActive else s.sharingPaused,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (settings.sharingEnabled && settings.bgConsent24h) "Aktif 24 Jam (Latar Belakang)"
+                            else "Nonaktif",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = if (settings.bgConsent24h) "Persetujuan ketentuan sudah dicentang"
+                            else "Perlu mencentang ketentuan terlebih dahulu",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.sharingEnabled && settings.bgConsent24h,
+                        onCheckedChange = { wantOn ->
+                            if (wantOn) {
+                                if (!settings.bgConsent24h) {
+                                    showBgConsentDialog = true
+                                } else {
+                                    onEnable24hSharing()
+                                }
+                            } else {
+                                onDisableSharing()
+                            }
+                        }
                     )
-                    Switch(checked = settings.sharingEnabled, onCheckedChange = onToggleSharing)
+                }
+                if (settings.bgConsent24h) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBackgroundPermission) {
+                            Button(
+                                onClick = {
+                                    bgPermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Izinkan Latar Belakang", maxLines = 1)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onRevokeBgConsent,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Cabut Izin", color = AccentCoral)
+                        }
+                    }
                 }
                 Text(s.intervalLabel, style = MaterialTheme.typography.labelLarge)
                 Row(
@@ -742,6 +832,27 @@ fun ProfileScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text(s.resetDataAction)
+                }
+            }
+        )
+    }
+
+    if (showBgConsentDialog) {
+        BackgroundConsentDialog(
+            onDismiss = { showBgConsentDialog = false },
+            onAgreeAndEnable = {
+                showBgConsentDialog = false
+                if (!telemetry.hasPermission) {
+                    fgLocationLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBackgroundPermission) {
+                    bgPermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                } else {
+                    onEnable24hSharing()
                 }
             }
         )

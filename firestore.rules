@@ -1,0 +1,258 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPhone(phone) {
+      return phone is string && phone.size() >= 6 && phone.size() <= 16 && phone.matches('^[0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function userPhone(uid) {
+      return userExists(uid)
+        ? get(/databases/$(database)/documents/users/$(uid)).data.phoneNormalized
+        : '';
+    }
+
+    // ---- Entity Validation Helpers ----
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             isValidPhone(data.phoneNormalized) &&
+             data.phoneDisplay is string && data.phoneDisplay.size() >= 1 && data.phoneDisplay.size() <= 24 &&
+             data.avatarEmoji is string && data.avatarEmoji.size() <= 16 &&
+             data.statusNote is string && data.statusNote.size() <= 120 &&
+             data.sharingEnabled is bool &&
+             data.bgConsent24h is bool &&
+             data.friendUids is list && data.friendUids.size() <= 50 &&
+             (data.friendUids.size() == 0 || data.friendUids[0] is string) &&
+             (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             (!('accuracyMeters' in data) || (data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 50000)) &&
+             (!('speedMps' in data) || (data.speedMps is number && data.speedMps >= 0 && data.speedMps <= 300)) &&
+             (!('batteryPercent' in data) || (data.batteryPercent is int && data.batteryPercent >= 0 && data.batteryPercent <= 100)) &&
+             (!('charging' in data) || data.charging is bool) &&
+             data.online is bool &&
+             data.sosActive is bool &&
+             data.sosMessage is string && data.sosMessage.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFriendInvite(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60 &&
+             isValidPhone(data.fromPhone) &&
+             data.fromAvatarEmoji is string && data.fromAvatarEmoji.size() <= 16 &&
+             isValidPhone(data.toPhone) &&
+             (!('toUid' in data) || (data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128)) &&
+             (!('toName' in data) || (data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60)) &&
+             (!('toAvatarEmoji' in data) || (data.toAvatarEmoji is string && data.toAvatarEmoji.size() <= 16)) &&
+             data.status in ['pending', 'accepted', 'declined'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidActivityEvent(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60 &&
+             data.ownerAvatarEmoji is string && data.ownerAvatarEmoji.size() <= 16 &&
+             data.type in ['SOS', 'CHECK_IN', 'ZONE_ENTER', 'ZONE_EXIT', 'LOW_BATTERY', 'SPEED_ALERT', 'SAFE', 'SYSTEM'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.detail is string && data.detail.size() <= 300 &&
+             (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             data.resolved is bool &&
+             data.visibleToUids is list && data.visibleToUids.size() >= 1 && data.visibleToUids.size() <= 51 &&
+             data.visibleToUids[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // ---- /users/{userId} ----
+    match /users/{userId} {
+      // Strictly owner or accepted friend in friendUids
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || request.auth.uid in existing().friendUids);
+
+      // Client queries MUST filter by whereArrayContains("friendUids", uid) or request.auth.uid == userId
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || request.auth.uid in resource.data.friendUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'phoneNormalized', 'phoneDisplay',
+                         'avatarEmoji', 'statusNote', 'sharingEnabled', 'bgConsent24h',
+                         'friendUids', 'online', 'sosActive', 'sosMessage',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'phoneNormalized', 'phoneDisplay',
+                         'avatarEmoji', 'statusNote', 'sharingEnabled', 'bgConsent24h',
+                         'friendUids', 'latitude', 'longitude', 'accuracyMeters',
+                         'speedMps', 'batteryPercent', 'charging',
+                         'online', 'sosActive', 'sosMessage', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().friendUids.size() == 0 &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner updates own profile, live telemetry, sharing consent, or friendUids
+                         (request.auth.uid == userId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'name', 'phoneNormalized', 'phoneDisplay', 'avatarEmoji',
+                            'statusNote', 'sharingEnabled', 'bgConsent24h', 'friendUids',
+                            'latitude', 'longitude', 'accuracyMeters', 'speedMps',
+                            'batteryPercent', 'charging', 'online', 'sosActive',
+                            'sosMessage', 'updatedAt'
+                          ])) ||
+                         // Action 2: Recipient accepts a matching friend_invite and adds strictly their own UID
+                         (request.auth.uid != userId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['friendUids', 'updatedAt']) &&
+                          incoming().friendUids.hasAll(existing().friendUids) &&
+                          incoming().friendUids.removeAll(existing().friendUids).hasOnly([request.auth.uid]) &&
+                          userExists(request.auth.uid) &&
+                          getAfter(/databases/$(database)/documents/friend_invites/$(userId + '_' + userPhone(request.auth.uid))).data.status == 'accepted' &&
+                          getAfter(/databases/$(database)/documents/friend_invites/$(userId + '_' + userPhone(request.auth.uid))).data.toUid == request.auth.uid) ||
+                         // Action 3: Peer removes strictly their own UID from friendUids (unfriend)
+                         (request.auth.uid != userId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['friendUids', 'updatedAt']) &&
+                          request.auth.uid in existing().friendUids &&
+                          !(request.auth.uid in incoming().friendUids) &&
+                          existing().friendUids.hasAll(incoming().friendUids) &&
+                          existing().friendUids.removeAll(incoming().friendUids).hasOnly([request.auth.uid]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ---- /friend_invites/{inviteId} ----
+    // Deterministic ID: {fromUid}_{toPhone}
+    match /friend_invites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) &&
+                    (existing().fromUid == request.auth.uid ||
+                     ('toUid' in existing() && existing().toUid == request.auth.uid) ||
+                     existing().toPhone == userPhone(request.auth.uid));
+
+      // Client queries MUST filter by whereEqualTo("fromUid", uid) or whereEqualTo("toPhone", myPhone)
+      allow list: if isSignedIn() &&
+                     (resource.data.fromUid == request.auth.uid ||
+                      resource.data.toPhone == userPhone(request.auth.uid));
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       incoming().fromUid == request.auth.uid &&
+                       inviteId == request.auth.uid + '_' + incoming().toPhone &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll([
+                         'fromUid', 'fromName', 'fromPhone', 'fromAvatarEmoji',
+                         'toPhone', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'fromUid', 'fromName', 'fromPhone', 'fromAvatarEmoji',
+                         'toPhone', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().fromPhone != incoming().toPhone &&
+                       isValidFriendInvite(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidFriendInvite(incoming()) &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toPhone == existing().toPhone &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Recipient accepts or declines a pending invite addressed to their phone
+                         (existing().status == 'pending' &&
+                          incoming().status in ['accepted', 'declined'] &&
+                          userExists(request.auth.uid) &&
+                          existing().toPhone == userPhone(request.auth.uid) &&
+                          incoming().toUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'toUid', 'toName', 'toAvatarEmoji', 'updatedAt'
+                          ])) ||
+                         // Action 2: Sender re-sends a previously declined invite
+                         (existing().fromUid == request.auth.uid &&
+                          existing().status == 'declined' &&
+                          incoming().status == 'pending' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'fromName', 'fromAvatarEmoji', 'status', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(inviteId) &&
+                       (existing().fromUid == request.auth.uid ||
+                        existing().toPhone == userPhone(request.auth.uid));
+    }
+
+    // ---- /activity_feed/{eventId} ----
+    match /activity_feed/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) &&
+                    request.auth.uid in existing().visibleToUids;
+
+      // Client queries MUST filter by whereArrayContains("visibleToUids", uid)
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.visibleToUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(eventId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       request.auth.uid in incoming().visibleToUids &&
+                       incoming().keys().hasAll([
+                         'ownerUid', 'ownerName', 'ownerAvatarEmoji', 'type',
+                         'title', 'detail', 'resolved', 'visibleToUids',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerUid', 'ownerName', 'ownerAvatarEmoji', 'type',
+                         'title', 'detail', 'latitude', 'longitude', 'resolved',
+                         'visibleToUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidActivityEvent(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(eventId) &&
+                       isValidActivityEvent(incoming()) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       request.auth.uid in incoming().visibleToUids &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'resolved', 'visibleToUids', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(eventId) &&
+                       existing().ownerUid == request.auth.uid;
+    }
+  }
+}

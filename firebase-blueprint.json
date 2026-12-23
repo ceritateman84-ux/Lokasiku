@@ -1,0 +1,257 @@
+{
+  "entities": {
+    "CloudUserProfile": {
+      "title": "CloudUserProfile",
+      "description": "Authenticated user profile and real-time location telemetry shared strictly with self and accepted friends.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the user."
+        },
+        "phoneNormalized": {
+          "type": "string",
+          "description": "Normalized WhatsApp phone digits (e.g. 628123456789)."
+        },
+        "phoneDisplay": {
+          "type": "string",
+          "description": "Formatted phone number for display."
+        },
+        "avatarEmoji": {
+          "type": "string",
+          "description": "Emoji avatar."
+        },
+        "statusNote": {
+          "type": "string",
+          "description": "Optional short status message."
+        },
+        "sharingEnabled": {
+          "type": "boolean",
+          "description": "Whether live location sharing is enabled."
+        },
+        "bgConsent24h": {
+          "type": "boolean",
+          "description": "Whether user checked and consented to 24-hour background location sharing."
+        },
+        "friendUids": {
+          "type": "array",
+          "description": "Accepted friend UIDs permitted to view this user's live location."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Latest GPS latitude."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Latest GPS longitude."
+        },
+        "accuracyMeters": {
+          "type": "number",
+          "description": "GPS accuracy radius in meters."
+        },
+        "speedMps": {
+          "type": "number",
+          "description": "Latest speed in meters per second."
+        },
+        "batteryPercent": {
+          "type": "integer",
+          "description": "Battery percentage 0..100."
+        },
+        "charging": {
+          "type": "boolean",
+          "description": "Whether device is charging."
+        },
+        "online": {
+          "type": "boolean",
+          "description": "Whether user location sharing is currently active/online."
+        },
+        "sosActive": {
+          "type": "boolean",
+          "description": "Whether user currently has an active SOS emergency."
+        },
+        "sosMessage": {
+          "type": "string",
+          "description": "SOS message if active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "phoneNormalized",
+        "phoneDisplay",
+        "avatarEmoji",
+        "statusNote",
+        "sharingEnabled",
+        "bgConsent24h",
+        "friendUids",
+        "online",
+        "sosActive",
+        "sosMessage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FriendInvite": {
+      "title": "FriendInvite",
+      "description": "Friend request sent by WhatsApp phone number. Document ID is {fromUid}_{toPhone}.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "description": "UID of the sender."
+        },
+        "fromName": {
+          "type": "string",
+          "description": "Display name of the sender."
+        },
+        "fromPhone": {
+          "type": "string",
+          "description": "Normalized phone of the sender."
+        },
+        "fromAvatarEmoji": {
+          "type": "string",
+          "description": "Avatar emoji of the sender."
+        },
+        "toPhone": {
+          "type": "string",
+          "description": "Normalized WhatsApp phone digits of the recipient."
+        },
+        "toUid": {
+          "type": "string",
+          "description": "UID of recipient when accepted/declined."
+        },
+        "toName": {
+          "type": "string",
+          "description": "Display name of recipient when accepted."
+        },
+        "toAvatarEmoji": {
+          "type": "string",
+          "description": "Avatar emoji of recipient when accepted."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"],
+          "description": "Current invite status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "fromUid",
+        "fromName",
+        "fromPhone",
+        "fromAvatarEmoji",
+        "toPhone",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudActivityEvent": {
+      "title": "CloudActivityEvent",
+      "description": "Shared safety activity event visible to owner and accepted friends.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "UID of user who generated the activity."
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Name of user who generated the activity."
+        },
+        "ownerAvatarEmoji": {
+          "type": "string",
+          "description": "Emoji avatar of user."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["SOS", "CHECK_IN", "ZONE_ENTER", "ZONE_EXIT", "LOW_BATTERY", "SPEED_ALERT", "SAFE", "SYSTEM"],
+          "description": "Activity category."
+        },
+        "title": {
+          "type": "string",
+          "description": "Event headline."
+        },
+        "detail": {
+          "type": "string",
+          "description": "Event details."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Optional latitude."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Optional longitude."
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "Whether SOS event is resolved."
+        },
+        "visibleToUids": {
+          "type": "array",
+          "description": "Denormalized array of UIDs (owner + accepted friends) allowed to read."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "ownerName",
+        "ownerAvatarEmoji",
+        "type",
+        "title",
+        "detail",
+        "resolved",
+        "visibleToUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/CloudUserProfile" },
+      "description": "User profile and live location telemetry, readable only by owner and accepted friends in friendUids."
+    },
+    "/friend_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/FriendInvite" },
+      "description": "Phone-number based friend invitations with pending/accepted/declined workflow."
+    },
+    "/activity_feed/{eventId}": {
+      "schema": { "$ref": "#/entities/CloudActivityEvent" },
+      "description": "Shared real-time activity feed scoped by visibleToUids."
+    }
+  }
+}

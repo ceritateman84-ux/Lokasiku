@@ -109,19 +109,46 @@ private fun createUserPinDrawable(context: Context, isSos: Boolean): BitmapDrawa
     return BitmapDrawable(context.resources, bitmap)
 }
 
-private fun createMemberPinDrawable(context: Context, name: String, isEmergency: Boolean): BitmapDrawable {
+private fun createMemberPinDrawable(
+    context: Context,
+    name: String,
+    isSos: Boolean,
+    isOnline: Boolean,
+): BitmapDrawable {
     val density = context.resources.displayMetrics.density
-    val sizePx = (40 * density).toInt().coerceAtLeast(40)
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val label = name.trim().take(10).ifEmpty { "Teman" }
+    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        textSize = 10f * density
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    val labelW = labelPaint.measureText(label)
+    val avatarSize = (38 * density).toInt().coerceAtLeast(38)
+    val pillW = (labelW + 14 * density).toInt().coerceAtLeast((44 * density).toInt())
+    val totalW = maxOf(avatarSize + (8 * density).toInt(), pillW)
+    val pillH = (18 * density).toInt()
+    val totalH = avatarSize + pillH + (4 * density).toInt()
+
+    val bitmap = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    val cx = sizePx / 2f
-    val cy = sizePx / 2f
-    val fill = if (isEmergency) AndroidColor.parseColor("#DC2626") else AndroidColor.parseColor("#16A34A")
+    val cx = totalW / 2f
+    val cy = avatarSize / 2f + (2 * density)
+    val fill = when {
+        isSos -> AndroidColor.parseColor("#DC2626")
+        isOnline -> AndroidColor.parseColor("#4F46E5")
+        else -> AndroidColor.parseColor("#64748B")
+    }
 
     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = AndroidColor.WHITE
         style = Paint.Style.FILL
-        setShadowLayer(3 * density, 0f, 1.5f * density, AndroidColor.argb(90, 0, 0, 0))
+        setShadowLayer(3 * density, 0f, 1.5f * density, AndroidColor.argb(95, 0, 0, 0))
+    }
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = fill
+        alpha = if (isSos) 95 else 55
+        style = Paint.Style.FILL
     }
     val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = fill
@@ -133,12 +160,40 @@ private fun createMemberPinDrawable(context: Context, name: String, isEmergency:
         typeface = Typeface.DEFAULT_BOLD
         textAlign = Paint.Align.CENTER
     }
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (isSos) AndroidColor.parseColor("#EF4444") else AndroidColor.parseColor("#22C55E")
+        style = Paint.Style.FILL
+    }
+    val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (isSos) AndroidColor.parseColor("#DC2626") else AndroidColor.argb(230, 15, 23, 42)
+        style = Paint.Style.FILL
+    }
 
-    canvas.drawCircle(cx, cy, sizePx * 0.40f, borderPaint)
-    canvas.drawCircle(cx, cy, sizePx * 0.33f, fillPaint)
+    canvas.drawCircle(cx, cy, avatarSize * 0.49f, haloPaint)
+    canvas.drawCircle(cx, cy, avatarSize * 0.40f, borderPaint)
+    canvas.drawCircle(cx, cy, avatarSize * 0.33f, fillPaint)
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
     canvas.drawText(initial, cx, textY, textPaint)
+
+    if (isOnline || isSos) {
+        val dotR = 4.5f * density
+        val dotX = cx + avatarSize * 0.27f
+        val dotY = cy - avatarSize * 0.27f
+        canvas.drawCircle(dotX, dotY, dotR + 1.5f * density, borderPaint)
+        canvas.drawCircle(dotX, dotY, dotR, dotPaint)
+    }
+
+    val pillRect = RectF(
+        cx - pillW / 2f,
+        avatarSize.toFloat() + density,
+        cx + pillW / 2f,
+        (avatarSize + pillH).toFloat()
+    )
+    canvas.drawRoundRect(pillRect, pillRect.height() / 2f, pillRect.height() / 2f, pillPaint)
+    val pillTextY = pillRect.centerY() - (labelPaint.descent() + labelPaint.ascent()) / 2f
+    canvas.drawText(label, cx, pillTextY, labelPaint)
+
     return BitmapDrawable(context.resources, bitmap)
 }
 
@@ -190,6 +245,8 @@ fun LiveOsmMap(
     zoomRequestId: Int,
     zoomDelta: Double,
     recenterRequestId: Int,
+    focusTarget: Pair<Double, Double>? = null,
+    focusRequestId: Int = 0,
     onLongPressLatLng: (lat: Double, lng: Double) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -277,6 +334,15 @@ fun LiveOsmMap(
         }
     }
 
+    // Pan smoothly to a specific friend/activity location when selected
+    LaunchedEffect(focusRequestId) {
+        val target = focusTarget
+        if (focusRequestId > 0 && target != null) {
+            followUser = false
+            mapView.controller.animateTo(GeoPoint(target.first, target.second), 16.8, 520L)
+        }
+    }
+
     // Auto-center on first live GPS lock and track smoothly while following
     LaunchedEffect(latitude, longitude, hasLiveFix) {
         val target = GeoPoint(latitude, longitude)
@@ -347,16 +413,26 @@ fun LiveOsmMap(
                 view.overlays.add(accCircle)
             }
 
-            // Draw family member markers with real coordinates
+            // Draw connected friends' live phone positions automatically on the map
             members.forEach { member ->
                 val mLat = member.latitude
                 val mLng = member.longitude
                 if (mLat != null && mLng != null) {
                     val mMarker = Marker(view).apply {
                         position = GeoPoint(mLat, mLng)
-                        title = member.name
-                        snippet = if (member.emergencyContact) "Kontak Darurat SOS" else member.phone
-                        icon = createMemberPinDrawable(context, member.name, member.emergencyContact)
+                        title = "${member.avatarEmoji} ${member.name}"
+                        snippet = listOfNotNull(
+                            if (member.emergencyContact) "SOS DARURAT!" else null,
+                            member.statusNote.takeIf { it.isNotBlank() },
+                            member.batteryPercent?.let { "Baterai $it%" },
+                            if (member.online) "Online" else "Offline"
+                        ).joinToString(" • ")
+                        icon = createMemberPinDrawable(
+                            context = context,
+                            name = member.name,
+                            isSos = member.emergencyContact,
+                            isOnline = member.online
+                        )
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                     }
                     view.overlays.add(mMarker)

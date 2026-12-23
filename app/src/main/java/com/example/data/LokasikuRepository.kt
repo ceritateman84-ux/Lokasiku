@@ -33,6 +33,7 @@ class LokasikuRepository(
     ) = settings.setVipSubscription(tier, billingCycle, expiresAtMs)
     suspend fun setLowBatteryAlert(enabled: Boolean) = settings.setLowBatteryAlert(enabled)
     suspend fun setSpeedAlertKmh(kmh: Int) = settings.setSpeedAlertKmh(kmh)
+    suspend fun setBgConsent24h(accepted: Boolean) = settings.setBgConsent24h(accepted)
 
     suspend fun addMember(member: FamilyMember): Long = dao.insertMember(member)
     suspend fun updateMember(member: FamilyMember) = dao.updateMember(member)

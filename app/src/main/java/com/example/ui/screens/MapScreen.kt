@@ -1,12 +1,14 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +18,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,14 +41,15 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +68,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.CloudUserProfile
 import com.example.data.FamilyMember
 import com.example.data.SafeZone
 import com.example.data.SosAlert
@@ -77,7 +85,6 @@ import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentIndigo
 import com.example.ui.theme.StatusOnlineGreen
 
-// Default fallback anchor (Bandung city center) until device GPS locks
 private const val DEFAULT_LAT = -6.9175
 private const val DEFAULT_LNG = 107.6191
 
@@ -86,10 +93,18 @@ fun MapScreen(
     settings: UserSettings,
     telemetry: DeviceTelemetry,
     members: List<FamilyMember>,
+    cloudFriends: List<CloudUserProfile>,
+    pendingInvitesCount: Int,
+    hasBackgroundPermission: Boolean,
     zones: List<SafeZone>,
     activeSos: SosAlert?,
+    isFloatingBottomDock: Boolean,
+    externalFocusCoords: Pair<Double, Double>? = null,
+    externalFocusRequestId: Int = 0,
     onPermissionResult: (Boolean) -> Unit,
-    onToggleSharing: (Boolean) -> Unit,
+    onEnable24hSharing: () -> Unit,
+    onDisableSharing: () -> Unit,
+    onOpenFriends: () -> Unit,
     onCheckIn: () -> Unit,
     onTriggerSos: () -> Unit,
     onMarkSafe: () -> Unit,
@@ -98,10 +113,38 @@ fun MapScreen(
     val s = LocalAppStrings.current
     val context = LocalContext.current
     var showSosDialog by remember { mutableStateOf(false) }
+    var showBgConsentDialog by remember { mutableStateOf(false) }
     var currentLayer by remember { mutableStateOf(MapLayer.STREET) }
     var zoomRequestId by remember { mutableIntStateOf(0) }
     var zoomDelta by remember { mutableDoubleStateOf(0.0) }
     var recenterRequestId by remember { mutableIntStateOf(0) }
+    var focusTarget by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var focusRequestId by remember { mutableIntStateOf(0) }
+    var pendingEnableAfterFg by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(externalFocusRequestId) {
+        if (externalFocusRequestId > 0 && externalFocusCoords != null) {
+            focusTarget = externalFocusCoords
+            focusRequestId++
+        }
+    }
+
+    val bgLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        onPermissionResult(true)
+        onEnable24hSharing()
+    }
+
+    val notifLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBackgroundPermission) {
+            bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        } else {
+            onEnable24hSharing()
+        }
+    }
 
     val locationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -111,13 +154,49 @@ fun MapScreen(
         onPermissionResult(granted)
         if (granted) {
             recenterRequestId++
+            if (pendingEnableAfterFg) {
+                pendingEnableAfterFg = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBackgroundPermission) {
+                    bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                } else {
+                    onEnable24hSharing()
+                }
+            }
+        } else {
+            pendingEnableAfterFg = false
         }
+    }
+
+    // Merge real-time cloud friends into map markers so live positions appear automatically
+    val mapMembers = remember(cloudFriends, members) {
+        val cloudAsMarkers = cloudFriends.mapIndexedNotNull { idx, f ->
+            if (f.latitude == null || f.longitude == null || !f.sharingEnabled) return@mapIndexedNotNull null
+            FamilyMember(
+                id = -(idx.toLong() + 1L),
+                name = f.name.ifBlank { f.phoneDisplay },
+                phone = f.phoneDisplay,
+                avatarEmoji = f.avatarEmoji,
+                statusNote = f.statusNote.ifBlank {
+                    f.batteryPercent?.let { "Baterai $it%" } ?: ""
+                },
+                emergencyContact = f.sosActive,
+                latitude = f.latitude,
+                longitude = f.longitude,
+                batteryPercent = f.batteryPercent,
+                online = f.online,
+                lastSeenMs = f.updatedAt?.toDate()?.time ?: System.currentTimeMillis()
+            )
+        }
+        cloudAsMarkers + members.filter { it.latitude != null && it.longitude != null }
     }
 
     val centerLat = telemetry.latitude ?: DEFAULT_LAT
     val centerLng = telemetry.longitude ?: DEFAULT_LNG
     val hasLiveFix = telemetry.latitude != null && telemetry.longitude != null
-    val emergencyCount = members.count { it.emergencyContact }
+    val emergencyCount = members.count { it.emergencyContact } + cloudFriends.size
+    val onlineFriendsCount = cloudFriends.count { it.online }
 
     val cycleLayer: () -> Unit = {
         currentLayer = when (currentLayer) {
@@ -127,43 +206,62 @@ fun MapScreen(
         }
     }
 
+    val startConsentOrEnable: () -> Unit = {
+        if (!settings.bgConsent24h) {
+            showBgConsentDialog = true
+        } else if (!telemetry.hasPermission) {
+            pendingEnableAfterFg = true
+            locationLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        } else {
+            onEnable24hSharing()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // Real-time interactive visual map (OpenStreetMap & Esri Satellite — zero API key required)
+        // Full-bleed live interactive map (never covered by bulky menus!)
         LiveOsmMap(
             latitude = centerLat,
             longitude = centerLng,
             accuracyMeters = telemetry.accuracyMeters,
             hasLiveFix = hasLiveFix,
             isSosActive = activeSos != null,
-            members = members,
+            members = mapMembers,
             zones = zones,
             layer = currentLayer,
             youLabel = s.youLabel,
             zoomRequestId = zoomRequestId,
             zoomDelta = zoomDelta,
             recenterRequestId = recenterRequestId,
+            focusTarget = focusTarget,
+            focusRequestId = focusRequestId,
             onLongPressLatLng = onQuickAddZoneAt,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("live_osm_map")
         )
 
-        // Top floating status header + SOS button
+        // Slim frosted top bar (leaves almost the entire map open)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
                     border = BorderStroke(
                         1.dp,
                         when {
@@ -172,14 +270,13 @@ fun MapScreen(
                             else -> AccentAmber.copy(alpha = 0.35f)
                         }
                     ),
-                    tonalElevation = 4.dp,
                     shadowElevation = 6.dp,
                     modifier = Modifier.weight(1f)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val dotColor = when {
                             activeSos != null -> AccentCoral
@@ -188,22 +285,14 @@ fun MapScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .size(22.dp)
+                                .size(10.dp)
                                 .clip(CircleShape)
-                                .background(dotColor.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
-                            )
-                        }
+                                .background(dotColor)
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (hasLiveFix) s.gpsActive else s.gpsWaiting,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -211,46 +300,40 @@ fun MapScreen(
                             Text(
                                 text = "${LocationTracker.formatCoord(centerLat)}, ${LocationTracker.formatCoord(centerLng)}" +
                                     (telemetry.accuracyMeters?.let { " • ±${it.toInt()}m" } ?: ""),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        BatteryBadge(
-                            percent = telemetry.batteryPercent,
-                            charging = telemetry.charging
-                        )
+                        BatteryBadge(percent = telemetry.batteryPercent, charging = telemetry.charging)
                     }
                 }
 
-                Spacer(modifier = Modifier.width(10.dp))
-
+                // Compact glowing SOS button
                 Surface(
                     onClick = { showSosDialog = true },
                     shape = CircleShape,
                     shadowElevation = 8.dp,
                     color = Color.Transparent,
                     modifier = Modifier
-                        .size(62.dp)
+                        .size(50.dp)
                         .testTag("map_sos_fab")
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                Brush.linearGradient(
-                                    colors = listOf(AccentCoral, Color(0xFFDC2626))
-                                )
+                                Brush.linearGradient(colors = listOf(AccentCoral, Color(0xFFDC2626)))
                             )
-                            .border(2.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+                            .border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Sos,
                             contentDescription = s.sosButton,
                             tint = Color.White,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -259,21 +342,23 @@ fun MapScreen(
             // Active SOS Emergency Banner
             AnimatedVisibility(visible = activeSos != null) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                     shadowElevation = 4.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = s.sosActiveBanner,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.weight(1f)
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Button(
                             onClick = onMarkSafe,
@@ -281,130 +366,134 @@ fun MapScreen(
                                 containerColor = MaterialTheme.colorScheme.onError,
                                 contentColor = MaterialTheme.colorScheme.error
                             ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.testTag("mark_safe_button")
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .height(36.dp)
+                                .testTag("mark_safe_button")
                         ) {
-                            Text(s.markSafe, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(s.markSafe, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                 }
             }
 
-            // Colorful map layer pill + active zones + family count
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, AccentIndigo.copy(alpha = 0.3f)),
-                    tonalElevation = 2.dp,
-                    shadowElevation = 3.dp,
+            // Ultra-compact micro pill row (layer + 24h status + friends + zones)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MiniMapPill(
+                    icon = Icons.Rounded.Layers,
+                    text = currentLayer.labelId,
+                    tint = AccentIndigo,
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    textColor = MaterialTheme.colorScheme.onSurface,
                     onClick = cycleLayer,
-                    modifier = Modifier.testTag("map_layer_chip")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Layers,
-                            contentDescription = "Ganti tampilan peta",
-                            tint = AccentIndigo,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = currentLayer.labelId,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    testTag = "map_layer_chip"
+                )
+                if (settings.sharingEnabled && settings.bgConsent24h) {
+                    MiniMapPill(
+                        icon = Icons.Rounded.Visibility,
+                        text = "24J",
+                        tint = Color.White,
+                        containerColor = AccentEmerald.copy(alpha = 0.90f),
+                        textColor = Color.White,
+                        onClick = onDisableSharing,
+                        testTag = "map_bg_active_chip"
+                    )
+                }
+                if (cloudFriends.isNotEmpty() || pendingInvitesCount > 0) {
+                    MiniMapPill(
+                        icon = Icons.Rounded.Groups,
+                        text = if (pendingInvitesCount > 0) "$onlineFriendsCount (+$pendingInvitesCount)"
+                        else "$onlineFriendsCount/${cloudFriends.size}",
+                        tint = Color.White,
+                        containerColor = if (pendingInvitesCount > 0) AccentCoral.copy(alpha = 0.92f)
+                        else AccentIndigo.copy(alpha = 0.90f),
+                        textColor = Color.White,
+                        onClick = onOpenFriends,
+                        testTag = "map_friends_chip"
+                    )
                 }
                 if (zones.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = AccentEmerald.copy(alpha = 0.92f),
-                        shadowElevation = 3.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "${zones.count { it.active }}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                    MiniMapPill(
+                        icon = Icons.Rounded.Shield,
+                        text = "${zones.count { it.active }}",
+                        tint = Color.White,
+                        containerColor = AccentCyan.copy(alpha = 0.90f),
+                        textColor = Color.White,
+                        onClick = null,
+                        testTag = "map_zones_chip"
+                    )
                 }
-                if (members.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = AccentIndigo.copy(alpha = 0.92f),
-                        shadowElevation = 3.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            }
+
+            // Compact live friend avatar strip — tap any friend to pan straight to their HP location!
+            val friendsWithCoords = remember(cloudFriends) {
+                cloudFriends.filter { it.latitude != null && it.longitude != null && it.sharingEnabled }
+            }
+            if (friendsWithCoords.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    friendsWithCoords.forEach { friend ->
+                        val chipAccent = when {
+                            friend.sosActive -> AccentCoral
+                            friend.online -> AccentEmerald
+                            else -> MaterialTheme.colorScheme.outline
+                        }
+                        Surface(
+                            onClick = {
+                                focusTarget = friend.latitude!! to friend.longitude!!
+                                focusRequestId++
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                            border = BorderStroke(1.2.dp, chipAccent.copy(alpha = 0.7f)),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.testTag("map_friend_focus_${friend.userId}")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Groups,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "${members.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(friend.avatarEmoji, fontSize = 13.sp)
+                                Text(
+                                    text = friend.name.substringBefore(" ").take(10),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (friend.sosActive) AccentCoral else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(chipAccent)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Right-side map layer, zoom & recenter controls
-        Column(
+        // Sleek grouped vertical capsule for map zoom & recenter (compact!)
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(end = 10.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                tonalElevation = 4.dp,
-                shadowElevation = 3.dp
-            ) {
-                IconButton(
-                    onClick = cycleLayer,
-                    modifier = Modifier.testTag("map_layer_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Layers,
-                        contentDescription = "Ganti tampilan peta",
-                        tint = AccentIndigo
-                    )
-                }
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                tonalElevation = 4.dp,
-                shadowElevation = 3.dp
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
                     onClick = {
                         zoomDelta = 1.0
@@ -412,15 +501,13 @@ fun MapScreen(
                     },
                     modifier = Modifier.testTag("map_zoom_in_button")
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = s.zoomIn)
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = s.zoomIn,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                tonalElevation = 4.dp,
-                shadowElevation = 3.dp
-            ) {
+                HorizontalDivider(modifier = Modifier.width(24.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 IconButton(
                     onClick = {
                         zoomDelta = -1.0
@@ -428,15 +515,13 @@ fun MapScreen(
                     },
                     modifier = Modifier.testTag("map_zoom_out_button")
                 ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = s.zoomOut)
+                    Icon(
+                        Icons.Rounded.Remove,
+                        contentDescription = s.zoomOut,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                tonalElevation = 4.dp,
-                shadowElevation = 3.dp
-            ) {
+                HorizontalDivider(modifier = Modifier.width(24.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 IconButton(
                     onClick = {
                         if (!telemetry.hasPermission) {
@@ -454,44 +539,52 @@ fun MapScreen(
                     modifier = Modifier.testTag("map_recenter_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MyLocation,
+                        Icons.Rounded.MyLocation,
                         contentDescription = s.recenter,
-                        tint = AccentCyan
+                        tint = AccentCyan,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
 
-        // Bottom control card
+        // Compact floating action deck sitting softly above the floating pill nav dock
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .navigationBarsPadding()
+                .padding(
+                    start = 14.dp,
+                    end = 14.dp,
+                    bottom = if (isFloatingBottomDock) 84.dp else 14.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (!telemetry.hasPermission) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shadowElevation = 3.dp,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.96f),
+                    shadowElevation = 4.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.LocationOff,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = s.locationPermissionNeeded,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2
                         )
                         Button(
                             onClick = {
@@ -508,157 +601,127 @@ fun MapScreen(
                                 .height(48.dp)
                                 .testTag("grant_location_button")
                         ) {
-                            Text(s.grantLocation, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(s.grantLocation, maxLines = 1, fontSize = 12.sp)
                         }
                     }
                 }
             }
 
-            // Tile attribution badge
+            // Ultra-sleek single-row floating control capsule (never blocks the map!)
             Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Text(
-                    text = currentLayer.attribution,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-            }
-
-            Card(
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-                ),
-                border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.22f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.25f)),
+                shadowElevation = 8.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(
-                                    if (settings.sharingEnabled) {
-                                        Brush.linearGradient(listOf(AccentCyan, AccentEmerald))
-                                    } else {
-                                        Brush.linearGradient(
-                                            listOf(
-                                                MaterialTheme.colorScheme.surfaceVariant,
-                                                MaterialTheme.colorScheme.surfaceVariant
-                                            )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // Compact sharing indicator + status
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (settings.sharingEnabled && settings.bgConsent24h) {
+                                    Brush.linearGradient(listOf(AccentCyan, AccentEmerald))
+                                } else {
+                                    Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.surfaceVariant,
+                                            MaterialTheme.colorScheme.surfaceVariant
                                         )
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (settings.sharingEnabled) Icons.Rounded.Visibility
-                                else Icons.Rounded.VisibilityOff,
-                                contentDescription = null,
-                                tint = if (settings.sharingEnabled) Color.White
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (settings.sharingEnabled) s.sharingActive else s.sharingPaused,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (zones.isEmpty()) "${s.metricFamily}: ${members.size} • Tahan peta untuk tambah zona"
-                                else "${s.metricFamily}: ${members.size} • ${s.metricZones}: ${zones.size}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Switch(
-                            checked = settings.sharingEnabled,
-                            onCheckedChange = onToggleSharing,
-                            modifier = Modifier.testTag("sharing_toggle_switch")
+                                    )
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (settings.sharingEnabled && settings.bgConsent24h)
+                                Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            contentDescription = null,
+                            tint = if (settings.sharingEnabled && settings.bgConsent24h) Color.White
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (settings.sharingEnabled && settings.bgConsent24h) "Berbagi 24J"
+                            else "Dijeda",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${cloudFriends.size} teman • ${zones.count { it.active }} zona",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Switch(
+                        checked = settings.sharingEnabled && settings.bgConsent24h,
+                        onCheckedChange = { wantOn ->
+                            if (wantOn) startConsentOrEnable()
+                            else onDisableSharing()
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = AccentEmerald
+                        ),
+                        modifier = Modifier.testTag("sharing_toggle_switch")
+                    )
+
+                    FilledTonalIconButton(
+                        onClick = onCheckIn,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = AccentEmerald.copy(alpha = 0.16f),
+                            contentColor = AccentEmerald
+                        ),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("check_in_button")
                     ) {
-                        FilledTonalButton(
-                            onClick = onCheckIn,
-                            shape = RoundedCornerShape(15.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = AccentEmerald.copy(alpha = 0.16f),
-                                contentColor = AccentEmerald
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("check_in_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = s.checkIn,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            SosHelper.shareLocationText(
+                                context = context,
+                                latitude = centerLat,
+                                longitude = centerLng,
+                                label = s.youLabel,
+                                batteryPercent = telemetry.batteryPercent
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = s.checkIn,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                SosHelper.shareLocationText(
-                                    context = context,
-                                    latitude = centerLat,
-                                    longitude = centerLng,
-                                    label = s.youLabel,
-                                    batteryPercent = telemetry.batteryPercent
-                                )
-                            },
-                            shape = RoundedCornerShape(15.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AccentIndigo,
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("share_location_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Bagikan",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = AccentIndigo,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("share_location_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Bagikan",
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -674,5 +737,87 @@ fun MapScreen(
                 onTriggerSos()
             }
         )
+    }
+
+    if (showBgConsentDialog) {
+        BackgroundConsentDialog(
+            onDismiss = { showBgConsentDialog = false },
+            onAgreeAndEnable = {
+                showBgConsentDialog = false
+                if (!telemetry.hasPermission) {
+                    pendingEnableAfterFg = true
+                    locationLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBackgroundPermission) {
+                    bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                } else {
+                    onEnable24hSharing()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MiniMapPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    tint: Color,
+    containerColor: Color,
+    textColor: Color,
+    onClick: (() -> Unit)?,
+    testTag: String,
+) {
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(50),
+            color = containerColor,
+            shadowElevation = 4.dp,
+            modifier = Modifier.testTag(testTag)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(icon, contentDescription = text, tint = tint, modifier = Modifier.size(13.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = textColor,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    } else {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = containerColor,
+            shadowElevation = 4.dp,
+            modifier = Modifier.testTag(testTag)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(icon, contentDescription = text, tint = tint, modifier = Modifier.size(13.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = textColor,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
