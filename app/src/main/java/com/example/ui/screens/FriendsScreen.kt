@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,17 +29,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Message
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sos
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -48,8 +50,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,29 +59,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.FamilyMember
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppStrings
-import com.example.i18n.VipTier
 import com.example.i18n.vipStringsFor
 import com.example.location.DeviceTelemetry
 import com.example.location.LocationTracker
 import com.example.sos.SosHelper
+import com.example.ui.theme.AccentAmber
+import com.example.ui.theme.AccentCoral
+import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.AccentIndigo
+import com.example.ui.theme.AccentViolet
+import com.example.ui.theme.DeepNavy
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendsScreen(
     members: List<FamilyMember>,
     telemetry: DeviceTelemetry,
     languageCode: String,
-    vipTier: VipTier,
-    onOpenVip: () -> Unit,
     onSaveMember: (FamilyMember) -> Unit,
     onDeleteMember: (FamilyMember) -> Unit
 ) {
@@ -93,7 +102,6 @@ fun FriendsScreen(
     var editingMember by remember { mutableStateOf<FamilyMember?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var deletingMember by remember { mutableStateOf<FamilyMember?>(null) }
-    val limitReached = members.size >= vipTier.maxContacts
 
     val filtered = remember(members, filterIndex, searchQuery) {
         val byTab = when (filterIndex) {
@@ -110,24 +118,115 @@ fun FriendsScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text(s.friendsTitle, style = MaterialTheme.typography.headlineMedium) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                actions = {
+            // Colorful Hero Banner Header
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+                    .height(146.dp)
+                    .clip(RoundedCornerShape(26.dp))
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_family_banner_1798043353259),
+                    contentDescription = s.friendsTitle,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    DeepNavy.copy(alpha = 0.86f),
+                                    AccentIndigo.copy(alpha = 0.45f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = s.friendsTitle,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = AccentCyan.copy(alpha = 0.92f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Groups,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "${members.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = AccentCoral.copy(alpha = 0.92f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Sos,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "${members.count { it.emergencyContact }}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.92f),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                ) {
                     IconButton(
-                        onClick = { if (limitReached) onOpenVip() else showAddDialog = true },
+                        onClick = { showAddDialog = true },
                         modifier = Modifier.testTag("add_friend_topbar_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.PersonAdd,
                             contentDescription = s.addFriend,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = AccentIndigo
                         )
                     }
                 }
-            )
+            }
 
             // Search bar when contacts exist
             if (members.isNotEmpty()) {
@@ -144,30 +243,7 @@ fun FriendsScreen(
                 )
             }
 
-            if (limitReached) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-                        Text(
-                            text = vs.limitReachedContacts,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = onOpenVip) { Text(vs.upgradeBtn) }
-                    }
-                }
-            }
+
 
             // Filter Chips
             Row(
@@ -202,12 +278,24 @@ fun FriendsScreen(
 
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyStateCard(
-                        title = s.emptyFriendsTitle,
-                        subtitle = s.emptyFriendsSubtitle,
-                        actionLabel = s.addFriend,
-                        onAction = { showAddDialog = true }
-                    )
+                    if (members.isNotEmpty() && (searchQuery.isNotBlank() || filterIndex != 0)) {
+                        EmptyStateCard(
+                            title = vs.searchHint,
+                            subtitle = if (searchQuery.isNotBlank()) "\"$searchQuery\"" else s.filterAll,
+                            actionLabel = s.filterAll,
+                            onAction = {
+                                searchQuery = ""
+                                filterIndex = 0
+                            }
+                        )
+                    } else {
+                        EmptyStateCard(
+                            title = s.emptyFriendsTitle,
+                            subtitle = s.emptyFriendsSubtitle,
+                            actionLabel = s.addFriend,
+                            onAction = { showAddDialog = true }
+                        )
+                    }
                 }
             } else {
                 LazyColumn(
@@ -230,9 +318,9 @@ fun FriendsScreen(
         }
 
         FloatingActionButton(
-            onClick = { if (limitReached) onOpenVip() else showAddDialog = true },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            onClick = { showAddDialog = true },
+            containerColor = AccentIndigo,
+            contentColor = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(20.dp)
@@ -301,10 +389,18 @@ private fun MemberCard(
         )
     } else null
 
+    val accentPalette = listOf(AccentCyan, AccentIndigo, AccentViolet, AccentEmerald, AccentAmber, AccentCoral)
+    val cardAccent = accentPalette[(member.name.hashCode() and 0x7FFFFFFF) % accentPalette.size]
+
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (member.emergencyContact) AccentCoral.copy(alpha = 0.35f)
+            else cardAccent.copy(alpha = 0.22f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("member_card_${member.id}")
@@ -314,12 +410,21 @@ private fun MemberCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AvatarCircle(
-                    emoji = member.avatarEmoji,
-                    initials = member.name,
-                    size = 52.dp,
-                    online = member.online
-                )
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(cardAccent.copy(alpha = 0.18f))
+                        .padding(2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AvatarCircle(
+                        emoji = member.avatarEmoji,
+                        initials = member.name,
+                        size = 52.dp,
+                        online = member.online
+                    )
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
@@ -329,7 +434,10 @@ private fun MemberCard(
                         Text(
                             text = member.name,
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (member.emergencyContact) {
                             Surface(
@@ -373,22 +481,38 @@ private fun MemberCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
                         onClick = onCall,
-                        modifier = Modifier.testTag("call_member_${member.id}")
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = AccentEmerald.copy(alpha = 0.14f),
+                            contentColor = AccentEmerald
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("call_member_${member.id}")
                     ) {
                         Icon(Icons.Rounded.Call, contentDescription = s.call, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.call)
+                        Text(s.call, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
-                    TextButton(
+                    FilledTonalButton(
                         onClick = onSms,
-                        modifier = Modifier.testTag("sms_member_${member.id}")
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = AccentIndigo.copy(alpha = 0.14f),
+                            contentColor = AccentIndigo
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("sms_member_${member.id}")
                     ) {
                         Icon(Icons.Rounded.Message, contentDescription = s.sms, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.sms)
+                        Text(s.sms, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Row {
@@ -396,14 +520,14 @@ private fun MemberCard(
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = s.edit,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = cardAccent
                         )
                     }
                     IconButton(onClick = onDelete) {
                         Icon(
                             imageVector = Icons.Rounded.Delete,
                             contentDescription = s.delete,
-                            tint = MaterialTheme.colorScheme.error
+                            tint = AccentCoral
                         )
                     }
                 }

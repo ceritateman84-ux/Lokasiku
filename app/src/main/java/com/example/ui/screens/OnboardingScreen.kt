@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.AccentIndigo
 import com.example.ui.theme.ThemeMode
 
 @Composable
@@ -81,7 +83,8 @@ fun OnboardingScreen(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        AccentCyan.copy(alpha = 0.24f),
+                        AccentIndigo.copy(alpha = 0.14f),
                         MaterialTheme.colorScheme.background
                     )
                 )
@@ -155,37 +158,31 @@ fun OnboardingScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Hero editorial map illustration
+            // Vibrant modern 3D isometric city map hero illustration
             Image(
-                painter = painterResource(id = R.drawable.img_lokasiku_hero_1798035447703),
+                painter = painterResource(id = R.drawable.img_lokasiku_hero_v2_1798043352522),
                 contentDescription = s.appName,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp)
+                    .height(215.dp)
                     .clip(RoundedCornerShape(28.dp)),
                 contentScale = ContentScale.Crop
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
+                Image(
+                    painter = painterResource(id = R.drawable.img_launcher_modern_1798043351562),
+                    contentDescription = s.appName,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.LocationOn,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                    contentScale = ContentScale.Crop
+                )
                 Text(
                     text = s.appName,
                     style = MaterialTheme.typography.displaySmall,

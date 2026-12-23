@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -28,13 +31,12 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -46,8 +48,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,28 +58,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
+import com.example.R
 import com.example.data.SafeZone
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppStrings
-import com.example.i18n.VipTier
 import com.example.i18n.vipStringsFor
 import com.example.location.DeviceTelemetry
 import com.example.location.LocationTracker
+import com.example.ui.theme.AccentAmber
+import com.example.ui.theme.AccentCoral
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.StatusOnlineGreen
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ZonesScreen(
     zones: List<SafeZone>,
     telemetry: DeviceTelemetry,
     languageCode: String,
-    vipTier: VipTier,
-    onOpenVip: () -> Unit,
     prefillCoords: Pair<Double, Double>?,
     onPrefillConsumed: () -> Unit,
     onSaveZone: (SafeZone) -> Unit,
@@ -93,7 +100,6 @@ fun ZonesScreen(
     var editingZone by remember { mutableStateOf<SafeZone?>(null) }
     var deletingZone by remember { mutableStateOf<SafeZone?>(null) }
     var pendingCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    val limitReached = zones.size >= vipTier.maxZones
     val filtered = remember(zones, searchQuery) {
         if (searchQuery.isBlank()) zones
         else zones.filter { it.name.contains(searchQuery, ignoreCase = true) }
@@ -101,32 +107,98 @@ fun ZonesScreen(
 
     LaunchedEffect(prefillCoords) {
         if (prefillCoords != null) {
+            onPrefillConsumed()
             pendingCoords = prefillCoords
             showAddDialog = true
-            onPrefillConsumed()
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text(s.zonesTitle, style = MaterialTheme.typography.headlineMedium) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                actions = {
+            // Colorful Zones Hero Banner
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+                    .height(146.dp)
+                    .clip(RoundedCornerShape(26.dp))
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_zones_banner_1798043350554),
+                    contentDescription = s.zonesTitle,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    DeepNavy.copy(alpha = 0.85f),
+                                    AccentEmerald.copy(alpha = 0.42f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = s.zonesTitle,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = AccentEmerald.copy(alpha = 0.94f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${zones.count { it.active }} / ${zones.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.92f),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                ) {
                     IconButton(
-                        onClick = { if (limitReached) onOpenVip() else showAddDialog = true },
+                        onClick = { showAddDialog = true },
                         modifier = Modifier.testTag("add_zone_topbar_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AddLocationAlt,
                             contentDescription = s.addZone,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = AccentEmerald
                         )
                     }
                 }
-            )
+            }
 
             if (zones.isNotEmpty()) {
                 OutlinedTextField(
@@ -142,39 +214,25 @@ fun ZonesScreen(
                 )
             }
 
-            if (limitReached) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-                        Text(
-                            text = vs.limitReachedZones,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = onOpenVip) { Text(vs.upgradeBtn) }
-                    }
-                }
-            }
+
 
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyStateCard(
-                        title = s.emptyZonesTitle,
-                        subtitle = s.emptyZonesSubtitle,
-                        actionLabel = if (limitReached) vs.upgradeBtn else s.addZone,
-                        onAction = { if (limitReached) onOpenVip() else showAddDialog = true }
-                    )
+                    if (zones.isNotEmpty() && searchQuery.isNotBlank()) {
+                        EmptyStateCard(
+                            title = vs.searchHint,
+                            subtitle = "\"$searchQuery\"",
+                            actionLabel = s.filterAll,
+                            onAction = { searchQuery = "" }
+                        )
+                    } else {
+                        EmptyStateCard(
+                            title = s.emptyZonesTitle,
+                            subtitle = s.emptyZonesSubtitle,
+                            actionLabel = s.addZone,
+                            onAction = { showAddDialog = true }
+                        )
+                    }
                 }
             } else {
                 LazyColumn(
@@ -196,9 +254,9 @@ fun ZonesScreen(
         }
 
         FloatingActionButton(
-            onClick = { if (limitReached) onOpenVip() else showAddDialog = true },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            onClick = { showAddDialog = true },
+            containerColor = AccentEmerald,
+            contentColor = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(20.dp)
@@ -266,10 +324,18 @@ private fun ZoneCard(
     } else null
     val inside = distance?.let { it <= zone.radiusMeters }
 
+    val isWatch = zone.type == "watch"
+    val zoneColor = if (isWatch) AccentAmber else AccentEmerald
+
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (inside == true) AccentEmerald.copy(alpha = 0.5f)
+            else zoneColor.copy(alpha = 0.24f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -279,12 +345,20 @@ private fun ZoneCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = if (isWatch) {
+                                    listOf(AccentAmber.copy(alpha = 0.24f), AccentCoral.copy(alpha = 0.16f))
+                                } else {
+                                    listOf(AccentEmerald.copy(alpha = 0.24f), MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
+                                }
+                            )
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(zone.icon, fontSize = 26.sp)
+                    Text(zone.icon, fontSize = 27.sp)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -339,14 +413,14 @@ private fun ZoneCard(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = s.edit,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = zoneColor
                     )
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
                         contentDescription = s.delete,
-                        tint = MaterialTheme.colorScheme.error
+                        tint = AccentCoral
                     )
                 }
             }
@@ -370,8 +444,8 @@ private fun ZoneEditorDialog(
     var icon by remember { mutableStateOf(initial?.icon ?: "🏠") }
     var type by remember { mutableStateOf(initial?.type ?: "place") }
     var radius by remember { mutableFloatStateOf(initial?.radiusMeters ?: 200f) }
-    var latText by remember { mutableStateOf(String.format("%.5f", defaultLat)) }
-    var lngText by remember { mutableStateOf(String.format("%.5f", defaultLng)) }
+    var latText by remember { mutableStateOf(String.format(Locale.US, "%.5f", defaultLat)) }
+    var lngText by remember { mutableStateOf(String.format(Locale.US, "%.5f", defaultLng)) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -425,16 +499,19 @@ private fun ZoneEditorDialog(
                 )
 
                 Text(s.zoneTypeLabel, style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FilterChip(
                         selected = type == "place",
                         onClick = { type = "place" },
-                        label = { Text(s.zoneTypePlace) }
+                        label = { Text(s.zoneTypePlace, maxLines = 1) }
                     )
                     FilterChip(
                         selected = type == "watch",
                         onClick = { type = "watch" },
-                        label = { Text(s.zoneTypeWatch) }
+                        label = { Text(s.zoneTypeWatch, maxLines = 1) }
                     )
                 }
 
@@ -455,16 +532,16 @@ private fun ZoneEditorDialog(
                     OutlinedTextField(
                         value = latText,
                         onValueChange = { latText = it; errorMsg = null },
-                        label = { Text(s.zoneLatitudeLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        label = { Text(s.zoneLatitudeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = lngText,
                         onValueChange = { lngText = it; errorMsg = null },
-                        label = { Text(s.zoneLongitudeLabel) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        label = { Text(s.zoneLongitudeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -473,8 +550,8 @@ private fun ZoneEditorDialog(
                 if (telemetry.latitude != null && telemetry.longitude != null) {
                     TextButton(
                         onClick = {
-                            latText = String.format("%.5f", telemetry.latitude)
-                            lngText = String.format("%.5f", telemetry.longitude)
+                            latText = String.format(Locale.US, "%.5f", telemetry.latitude)
+                            lngText = String.format(Locale.US, "%.5f", telemetry.longitude)
                         }
                     ) {
                         Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))

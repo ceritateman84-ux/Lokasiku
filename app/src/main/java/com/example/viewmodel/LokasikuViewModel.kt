@@ -139,7 +139,7 @@ class LokasikuViewModel(application: Application) : AndroidViewModel(application
     private fun evaluateLowBattery(pct: Int?, charging: Boolean) {
         val state = uiState.value
         if (pct == null || charging || pct > 20) return
-        if (!state.settings.vipTier.allowsLowBatteryAlert || !state.settings.lowBatteryAlertEnabled) return
+        if (!state.settings.lowBatteryAlertEnabled) return
         val now = System.currentTimeMillis()
         if (now - lastLowBatteryAlertMs < 15 * 60_000L) return
         lastLowBatteryAlertMs = now
@@ -200,7 +200,7 @@ class LokasikuViewModel(application: Application) : AndroidViewModel(application
     private fun evaluateSpeed(loc: Location) {
         val state = uiState.value
         val limitKmh = state.settings.speedAlertKmh
-        if (!state.settings.vipTier.allowsSpeedAlert || limitKmh <= 0 || !loc.hasSpeed()) return
+        if (limitKmh <= 0 || !loc.hasSpeed()) return
         val currentKmh = (loc.speed * 3.6f).toInt()
         if (currentKmh <= limitKmh) return
         val now = System.currentTimeMillis()
@@ -331,18 +331,6 @@ class LokasikuViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { repository.setSosTemplate(template) }
     }
 
-    fun activateVipTier(tier: VipTier, billingCycle: String) {
-        viewModelScope.launch {
-            val days = if (billingCycle == "yearly") 365L else 30L
-            val expiresAt = if (tier == VipTier.FREE) 0L
-            else System.currentTimeMillis() + days * 86_400_000L
-            repository.setVipSubscription(tier, billingCycle, expiresAt)
-            val vs = vipStringsFor(AppLanguage.fromCode(uiState.value.settings.languageCode))
-            val msg = if (tier == VipTier.FREE) vs.cancelledMsg else vs.activatedMsg
-            _events.emit(UiEvent.Snackbar(msg))
-        }
-    }
-
     fun setLowBatteryAlert(enabled: Boolean) {
         viewModelScope.launch { repository.setLowBatteryAlert(enabled) }
     }
@@ -359,11 +347,12 @@ class LokasikuViewModel(application: Application) : AndroidViewModel(application
         sb.appendLine("${s.appName} — ${s.activityTitle}")
         sb.appendLine("${state.settings.userName} (${state.settings.userPhone})")
         sb.appendLine("--------------------------------")
-        state.logs.take(50).forEach { log ->
+        state.logs.take(200).forEach { log ->
             sb.appendLine("[${df.format(Date(log.createdAtMs))}] ${log.title}")
             sb.appendLine("  ${log.detail}")
             if (log.latitude != null && log.longitude != null) {
-                sb.appendLine("  https://maps.google.com/?q=${log.latitude},${log.longitude}")
+                val url = String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", log.latitude, log.longitude)
+                sb.appendLine("  $url")
             }
         }
         return sb.toString()

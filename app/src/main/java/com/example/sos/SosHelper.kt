@@ -162,4 +162,31 @@ object SosHelper {
             }
         }
     }
+
+    fun shareLocationText(
+        context: Context,
+        latitude: Double,
+        longitude: Double,
+        label: String,
+        batteryPercent: Int? = null
+    ): Boolean {
+        val coords = String.format(Locale.US, "%.6f, %.6f", latitude, longitude)
+        val mapUrl = String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", latitude, longitude)
+        val batteryPart = batteryPercent?.let { "\nBaterai: $it%" } ?: ""
+        val shareText = "$label — Lokasiku\nKoordinat: $coords$batteryPart\nPeta: $mapUrl"
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            val chooser = Intent.createChooser(intent, label).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

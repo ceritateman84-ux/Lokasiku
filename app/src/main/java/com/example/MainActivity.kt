@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,7 +60,6 @@ import com.example.ui.screens.FriendsScreen
 import com.example.ui.screens.MapScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProfileScreen
-import com.example.ui.screens.VipScreen
 import com.example.ui.screens.ZonesScreen
 import com.example.ui.theme.LokasikuTheme
 import com.example.viewmodel.LokasikuViewModel
@@ -148,28 +148,11 @@ private fun MainScaffold(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val s = LocalAppStrings.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var showVipScreen by rememberSaveable { mutableStateOf(false) }
     var prefillZoneCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
 
-    // Close VIP modal first, otherwise return to Map tab on back press
-    BackHandler(enabled = showVipScreen || selectedTab != 0) {
-        if (showVipScreen) {
-            showVipScreen = false
-        } else {
-            selectedTab = 0
-        }
-    }
-
-    if (showVipScreen) {
-        VipScreen(
-            settings = state.settings,
-            onSelectTier = { tier, cycle ->
-                viewModel.activateVipTier(tier, cycle)
-                showVipScreen = false
-            },
-            onBack = { showVipScreen = false }
-        )
-        return
+    // Return to Map tab on back press
+    BackHandler(enabled = selectedTab != 0) {
+        selectedTab = 0
     }
 
     val tabs = listOf(
@@ -199,7 +182,14 @@ private fun MainScaffold(
                                         contentDescription = tab.label
                                     )
                                 },
-                                label = { Text(tab.label, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        tab.label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(tab.tag)
                             )
                         }
@@ -225,7 +215,14 @@ private fun MainScaffold(
                                         contentDescription = tab.label
                                     )
                                 },
-                                label = { Text(tab.label, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        tab.label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(tab.tag)
                             )
                         }
@@ -248,24 +245,19 @@ private fun MainScaffold(
                             onQuickAddZoneAt = { lat, lng ->
                                 prefillZoneCoords = lat to lng
                                 selectedTab = 3
-                            },
-                            onOpenVip = { showVipScreen = true }
+                            }
                         )
                         1 -> FriendsScreen(
                             members = state.members,
                             telemetry = state.telemetry,
                             languageCode = state.settings.languageCode,
-                            vipTier = state.settings.vipTier,
-                            onOpenVip = { showVipScreen = true },
                             onSaveMember = { viewModel.saveMember(it) },
                             onDeleteMember = { viewModel.deleteMember(it) }
                         )
                         2 -> ActivityScreen(
                             logs = state.logs,
                             languageCode = state.settings.languageCode,
-                            vipTier = state.settings.vipTier,
                             onExportReport = { viewModel.buildExportReport() },
-                            onOpenVip = { showVipScreen = true },
                             onMarkSafe = { viewModel.markSafe() },
                             onClearLogs = { viewModel.clearLogs() }
                         )
@@ -273,8 +265,6 @@ private fun MainScaffold(
                             zones = state.zones,
                             telemetry = state.telemetry,
                             languageCode = state.settings.languageCode,
-                            vipTier = state.settings.vipTier,
-                            onOpenVip = { showVipScreen = true },
                             prefillCoords = prefillZoneCoords,
                             onPrefillConsumed = { prefillZoneCoords = null },
                             onSaveZone = { viewModel.saveZone(it) },
@@ -300,7 +290,6 @@ private fun MainScaffold(
                             onSetSosTemplate = { viewModel.setSosTemplate(it) },
                             onSetLowBatteryAlert = { viewModel.setLowBatteryAlert(it) },
                             onSetSpeedAlertKmh = { viewModel.setSpeedAlertKmh(it) },
-                            onOpenVip = { showVipScreen = true },
                             onResetData = {
                                 viewModel.clearAllLocalData()
                                 selectedTab = 0

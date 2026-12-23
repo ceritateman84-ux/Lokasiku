@@ -16,6 +16,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
@@ -88,9 +89,9 @@ class LocationTracker(private val context: Context) {
                 fallbackLastKnownLocation()?.let(onLocation)
             }
 
-        val intervalMs = (intervalSeconds.coerceIn(10, 300) * 1000L)
-        val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, intervalMs)
-            .setMinUpdateDistanceMeters(5f)
+        val intervalMs = (intervalSeconds.coerceIn(5, 300) * 1000L)
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, intervalMs)
+            .setMinUpdateDistanceMeters(2f)
             .setMinUpdateIntervalMillis(intervalMs / 2)
             .build()
 
@@ -173,9 +174,9 @@ class LocationTracker(private val context: Context) {
 
         fun formatDistance(meters: Double): String =
             if (meters < 1000.0) "${meters.toInt()} m"
-            else String.format("%.2f km", meters / 1000.0)
+            else String.format(Locale.US, "%.2f km", meters / 1000.0)
 
         fun formatCoord(value: Double?): String =
-            if (value == null) "--" else String.format("%.5f", value)
+            if (value == null) "--" else String.format(Locale.US, "%.5f", value)
     }
 }

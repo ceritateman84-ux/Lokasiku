@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
@@ -36,11 +39,9 @@ import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -81,10 +83,16 @@ import androidx.compose.ui.unit.sp
 import com.example.data.UserSettings
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppStrings
-import com.example.i18n.VipTier
 import com.example.i18n.vipStringsFor
 import com.example.location.DeviceTelemetry
 import com.example.location.LocationTracker
+import com.example.ui.theme.AccentAmber
+import com.example.ui.theme.AccentCoral
+import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.AccentIndigo
+import com.example.ui.theme.AccentViolet
+import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,7 +114,6 @@ fun ProfileScreen(
     onSetSosTemplate: (String) -> Unit,
     onSetLowBatteryAlert: (Boolean) -> Unit,
     onSetSpeedAlertKmh: (Int) -> Unit,
-    onOpenVip: () -> Unit,
     onResetData: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -159,153 +166,142 @@ fun ProfileScreen(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Profile Hero Card
+            // Vibrant Gradient Profile Hero Card
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.22f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(contentAlignment = Alignment.BottomEnd) {
-                        AvatarCircle(
-                            emoji = settings.userAvatarEmoji,
-                            photoUri = settings.userAvatarUri,
-                            initials = settings.userName,
-                            size = 88.dp
-                        )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(92.dp)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(DeepNavy, AccentIndigo, AccentCyan, AccentEmerald)
+                                )
+                            )
+                    ) {
                         Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(50),
+                            color = Color.White.copy(alpha = 0.22f),
                             modifier = Modifier
-                                .size(36.dp)
-                                .clickable { showAvatarSheet = true }
-                                .testTag("edit_avatar_button")
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.AddAPhoto,
-                                    contentDescription = s.chooseAvatarTitle,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Semua Fitur Aktif",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = settings.userName.ifBlank { s.youLabel },
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = settings.userPhone,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (settings.userStatus.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            Box(
+                                modifier = Modifier
+                                    .size(96.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .padding(4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AvatarCircle(
+                                    emoji = settings.userAvatarEmoji,
+                                    photoUri = settings.userAvatarUri,
+                                    initials = settings.userName,
+                                    size = 88.dp
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = AccentIndigo,
+                                shadowElevation = 3.dp,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(36.dp)
+                                    .clickable { showAvatarSheet = true }
+                                    .testTag("edit_avatar_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddAPhoto,
+                                        contentDescription = s.chooseAvatarTitle,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = settings.userStatus,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            text = settings.userName.ifBlank { s.youLabel },
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    BatteryBadge(percent = telemetry.batteryPercent, charging = telemetry.charging)
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        MetricPill(count = familyCount, label = s.metricFamily)
-                        MetricPill(count = zonesCount, label = s.metricZones)
-                        MetricPill(count = emergencyCount, label = s.metricSosContacts)
-                    }
-                }
-            }
-
-            // VIP Subscription Banner Card
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenVip)
-                    .testTag("profile_vip_banner")
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(Color(0xFFB45309), Color(0xFFF59E0B))
+                        Text(
+                            text = settings.userPhone,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (settings.userStatus.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = settings.userStatus,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AccentIndigo
                             )
-                        )
-                        .padding(horizontal = 18.dp, vertical = 16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.22f)),
-                            contentAlignment = Alignment.Center
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        BatteryBadge(percent = telemetry.batteryPercent, charging = telemetry.charging)
+
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WorkspacePremium,
-                                contentDescription = vs.vipTitle,
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
+                            MetricPill(count = familyCount, label = s.metricFamily, accentColor = AccentIndigo)
+                            MetricPill(count = zonesCount, label = s.metricZones, accentColor = AccentEmerald)
+                            MetricPill(count = emergencyCount, label = s.metricSosContacts, accentColor = AccentCoral)
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = when (settings.vipTier) {
-                                    VipTier.FREE -> vs.vipTitle
-                                    VipTier.PLUS -> "${vs.vipTitle} • ${vs.tierPlusName}"
-                                    VipTier.FAMILY_VIP -> "${vs.vipTitle} • ${vs.tierFamilyName}"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (settings.vipTier == VipTier.FREE) vs.vipBannerCta
-                                else "${vs.vipActiveLabel} • ${vs.featHistoryDays}: ${settings.vipTier.retentionDays}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.94f)
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = Color.White
-                        )
                     }
                 }
             }
 
-            // Settings List Card
+            // Colorful Settings List Card
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
                     SettingRow(
                         icon = Icons.Rounded.Edit,
+                        iconTint = AccentIndigo,
                         title = s.editProfile,
                         subtitle = settings.userName.ifBlank { s.youLabel },
                         onClick = { showEditProfileDialog = true },
@@ -314,6 +310,7 @@ fun ProfileScreen(
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SettingRow(
                         icon = Icons.Rounded.LocationOn,
+                        iconTint = AccentCyan,
                         title = s.locationSharingSetting,
                         subtitle = "${if (settings.sharingEnabled) s.sharingActive else s.sharingPaused} • ${settings.updateIntervalSeconds}${s.secondsShort}",
                         onClick = { showLocationSheet = true },
@@ -322,6 +319,7 @@ fun ProfileScreen(
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SettingRow(
                         icon = Icons.Rounded.DarkMode,
+                        iconTint = AccentViolet,
                         title = s.appearanceSetting,
                         subtitle = when (settings.themeMode) {
                             ThemeMode.LIGHT -> s.themeLight
@@ -334,6 +332,7 @@ fun ProfileScreen(
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SettingRow(
                         icon = Icons.Rounded.Language,
+                        iconTint = AccentEmerald,
                         title = s.languageSetting,
                         subtitle = "${currentLanguage.badge} • ${currentLanguage.nativeName}",
                         onClick = { showLanguageSheet = true },
@@ -342,6 +341,7 @@ fun ProfileScreen(
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SettingRow(
                         icon = Icons.Rounded.Security,
+                        iconTint = AccentCoral,
                         title = s.privacySosSetting,
                         subtitle = s.privacySosSub,
                         onClick = { showPrivacySheet = true },
@@ -351,6 +351,7 @@ fun ProfileScreen(
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SettingRow(
                             icon = Icons.Rounded.NotificationsActive,
+                            iconTint = AccentAmber,
                             title = s.notificationPermissionLabel,
                             subtitle = s.notificationChannelDesc,
                             onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
@@ -496,6 +497,8 @@ fun ProfileScreen(
         var name by remember { mutableStateOf(settings.userName) }
         var phone by remember { mutableStateOf(settings.userPhone) }
         var status by remember { mutableStateOf(settings.userStatus) }
+        var nameError by remember { mutableStateOf<String?>(null) }
+        var phoneError by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showEditProfileDialog = false },
             title = { Text(s.editProfile) },
@@ -503,15 +506,25 @@ fun ProfileScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = name,
-                        onValueChange = { name = it },
+                        onValueChange = {
+                            name = it
+                            nameError = null
+                        },
                         label = { Text(s.fullNameLabel) },
+                        isError = nameError != null,
+                        supportingText = nameError?.let { { Text(it) } },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = phone,
-                        onValueChange = { phone = it },
+                        onValueChange = {
+                            phone = it
+                            phoneError = null
+                        },
                         label = { Text(s.phoneLabel) },
+                        isError = phoneError != null,
+                        supportingText = phoneError?.let { { Text(it) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -531,8 +544,16 @@ fun ProfileScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (name.isNotBlank()) {
-                            onUpdateProfile(name, phone, status)
+                        val trimmedName = name.trim()
+                        val trimmedPhone = phone.trim()
+                        if (trimmedName.isEmpty()) {
+                            nameError = s.nameRequiredError
+                        }
+                        if (trimmedPhone.isNotEmpty() && trimmedPhone.filter { it.isDigit() }.length < 6) {
+                            phoneError = s.phoneRequiredError
+                        }
+                        if (nameError == null && phoneError == null) {
+                            onUpdateProfile(trimmedName, trimmedPhone, status.trim())
                             showEditProfileDialog = false
                         }
                     }
@@ -569,42 +590,26 @@ fun ProfileScreen(
                     Switch(checked = settings.sharingEnabled, onCheckedChange = onToggleSharing)
                 }
                 Text(s.intervalLabel, style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf(10, 30, 60, 120).forEach { sec ->
-                        val locked = sec == 10 && !settings.vipTier.allowsFastGps
                         FilterChip(
                             selected = settings.updateIntervalSeconds == sec,
-                            onClick = {
-                                if (locked) {
-                                    showLocationSheet = false
-                                    onOpenVip()
-                                } else {
-                                    onSetUpdateInterval(sec)
-                                }
-                            },
-                            leadingIcon = if (locked) {
-                                { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                            } else null,
+                            onClick = { onSetUpdateInterval(sec) },
                             label = { Text("$sec ${s.secondsShort}") }
                         )
                     }
                 }
                 HorizontalDivider()
-                // Low-Battery Auto Alert (Plus+)
+                // Low-Battery Auto Alert (Unlocked for everyone)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(vs.batteryAlertTitle, style = MaterialTheme.typography.titleSmall)
-                            if (!settings.vipTier.allowsLowBatteryAlert) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
+                        Text(vs.batteryAlertTitle, style = MaterialTheme.typography.titleSmall)
                         Text(
                             vs.batteryAlertSub,
                             style = MaterialTheme.typography.bodySmall,
@@ -613,46 +618,31 @@ fun ProfileScreen(
                     }
                     Switch(
                         checked = settings.lowBatteryAlertEnabled,
-                        onCheckedChange = { enabled ->
-                            if (!settings.vipTier.allowsLowBatteryAlert) {
-                                showLocationSheet = false
-                                onOpenVip()
-                            } else {
-                                onSetLowBatteryAlert(enabled)
-                            }
-                        }
+                        onCheckedChange = onSetLowBatteryAlert
                     )
                 }
-                // Speed Safety Alert (Family VIP)
+                // Speed Safety Alert (Unlocked for everyone)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp), tint = AccentAmber)
                         Text(vs.speedAlertTitle, style = MaterialTheme.typography.titleSmall)
-                        if (!settings.vipTier.allowsSpeedAlert) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        }
                     }
                     Text(
                         vs.speedAlertSub,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         listOf(0 to "Off", 60 to "60", 80 to "80", 100 to "100").forEach { (kmh, label) ->
-                            val locked = kmh > 0 && !settings.vipTier.allowsSpeedAlert
                             FilterChip(
                                 selected = settings.speedAlertKmh == kmh,
-                                onClick = {
-                                    if (locked) {
-                                        showLocationSheet = false
-                                        onOpenVip()
-                                    } else {
-                                        onSetSpeedAlertKmh(kmh)
-                                    }
-                                },
+                                onClick = { onSetSpeedAlertKmh(kmh) },
                                 label = { Text(if (kmh == 0) label else "$label km/h") }
                             )
                         }
@@ -690,6 +680,8 @@ fun ProfileScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -757,25 +749,34 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun MetricPill(count: Int, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = "$count",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+private fun MetricPill(count: Int, label: String, accentColor: Color) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = accentColor.copy(alpha = 0.12f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "$count",
+                style = MaterialTheme.typography.headlineMedium,
+                color = accentColor,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
 @Composable
 private fun SettingRow(
     icon: ImageVector,
+    iconTint: Color,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -791,16 +792,16 @@ private fun SettingRow(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                .size(42.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(iconTint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                tint = iconTint,
+                modifier = Modifier.size(21.dp)
             )
         }
         Spacer(modifier = Modifier.width(14.dp))

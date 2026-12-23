@@ -11,6 +11,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -31,10 +32,10 @@ private val LightColors = lightColorScheme(
     onPrimary = TealOnPrimaryLight,
     primaryContainer = TealContainerLight,
     onPrimaryContainer = TealOnContainerLight,
-    secondary = SlateSecondaryLight,
-    onSecondary = SlateOnSecondaryLight,
-    secondaryContainer = SlateContainerLight,
-    onSecondaryContainer = SlateOnContainerLight,
+    secondary = IndigoSecondaryLight,
+    onSecondary = IndigoOnSecondaryLight,
+    secondaryContainer = IndigoContainerLight,
+    onSecondaryContainer = IndigoOnContainerLight,
     tertiary = AmberTertiaryLight,
     tertiaryContainer = AmberContainerLight,
     onTertiaryContainer = AmberOnContainerLight,
@@ -49,11 +50,11 @@ private val LightColors = lightColorScheme(
     surfaceVariant = SurfaceVariantLight,
     onSurfaceVariant = OnSurfaceVariantLight,
     surfaceContainerLowest = SurfaceLight,
-    surfaceContainerLow = ColorTokens.SurfaceLowLight,
+    surfaceContainerLow = Color(0xFFF7FAFF),
     surfaceContainer = SurfaceVariantLight,
     surfaceContainerHigh = SurfaceContainerHighLight,
     outline = OutlineLight,
-    outlineVariant = OutlineLight.copy(alpha = 0.6f),
+    outlineVariant = OutlineLight.copy(alpha = 0.65f),
 )
 
 private val DarkColors = darkColorScheme(
@@ -61,10 +62,10 @@ private val DarkColors = darkColorScheme(
     onPrimary = TealOnPrimaryDark,
     primaryContainer = TealContainerDark,
     onPrimaryContainer = TealOnContainerDark,
-    secondary = SlateSecondaryDark,
-    onSecondary = SlateOnSecondaryDark,
-    secondaryContainer = SlateContainerDark,
-    onSecondaryContainer = SlateOnContainerDark,
+    secondary = IndigoSecondaryDark,
+    onSecondary = IndigoOnSecondaryDark,
+    secondaryContainer = IndigoContainerDark,
+    onSecondaryContainer = IndigoOnContainerDark,
     tertiary = AmberTertiaryDark,
     tertiaryContainer = AmberContainerDark,
     onTertiaryContainer = AmberOnContainerDark,
@@ -86,15 +87,11 @@ private val DarkColors = darkColorScheme(
     outlineVariant = OutlineDark.copy(alpha = 0.65f),
 )
 
-private object ColorTokens {
-    val SurfaceLowLight = androidx.compose.ui.graphics.Color(0xFFF8FBFA)
-}
-
 private val LokasikuShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp),
 )
 
 private tailrec fun Context?.findActivity(): Activity? = when (this) {

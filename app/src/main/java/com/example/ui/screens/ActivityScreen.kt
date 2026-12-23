@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Share
@@ -33,7 +35,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,8 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,27 +51,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.content.Intent
+import com.example.R
 import com.example.data.ActivityLog
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppStrings
-import com.example.i18n.VipTier
 import com.example.i18n.vipStringsFor
 import com.example.sos.SosHelper
+import com.example.ui.theme.AccentAmber
+import com.example.ui.theme.AccentCoral
+import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.AccentIndigo
+import com.example.ui.theme.AccentViolet
+import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.StatusOnlineGreen
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActivityScreen(
     logs: List<ActivityLog>,
     languageCode: String,
-    vipTier: VipTier,
     onExportReport: () -> String,
-    onOpenVip: () -> Unit,
     onMarkSafe: () -> Unit,
     onClearLogs: () -> Unit
 ) {
@@ -92,47 +100,127 @@ fun ActivityScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(s.activityTitle, style = MaterialTheme.typography.headlineMedium) },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-            ),
-            actions = {
-                if (logs.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            if (!vipTier.allowsExportLogs) {
-                                onOpenVip()
-                            } else {
-                                val report = onExportReport()
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, report)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, vs.exportHistoryBtn))
-                            }
-                        },
-                        modifier = Modifier.testTag("export_logs_button")
-                    ) {
-                        Icon(
-                            imageVector = if (vipTier.allowsExportLogs) Icons.Rounded.Share else Icons.Rounded.Lock,
-                            contentDescription = vs.exportHistoryBtn,
-                            tint = MaterialTheme.colorScheme.primary
+        // Colorful Activity Hero Banner
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+                .height(146.dp)
+                .clip(RoundedCornerShape(26.dp))
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.img_activity_banner_1798043371766),
+                contentDescription = s.activityTitle,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                DeepNavy.copy(alpha = 0.88f),
+                                AccentViolet.copy(alpha = 0.42f),
+                                Color.Transparent
+                            )
                         )
-                    }
-                    IconButton(
-                        onClick = { showClearConfirm = true },
-                        modifier = Modifier.testTag("clear_logs_button")
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = s.activityTitle,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = AccentAmber.copy(alpha = 0.94f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = s.clearAll,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${logs.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
-        )
+            if (logs.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.92f),
+                        shadowElevation = 4.dp
+                    ) {
+                        IconButton(
+                            onClick = {
+                                val report = onExportReport()
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, report)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                try {
+                                    val chooser = Intent.createChooser(sendIntent, vs.exportHistoryBtn).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(chooser)
+                                } catch (_: Exception) {
+                                    // No share handler installed
+                                }
+                            },
+                            modifier = Modifier.testTag("export_logs_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = vs.exportHistoryBtn,
+                                tint = AccentIndigo
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.92f),
+                        shadowElevation = 4.dp
+                    ) {
+                        IconButton(
+                            onClick = { showClearConfirm = true },
+                            modifier = Modifier.testTag("clear_logs_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = s.clearAll,
+                                tint = AccentCoral
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         Row(
             modifier = Modifier
@@ -149,10 +237,19 @@ fun ActivityScreen(
 
         if (filtered.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyStateCard(
-                    title = s.emptyActivityTitle,
-                    subtitle = s.emptyActivitySubtitle
-                )
+                if (logs.isNotEmpty() && filterIndex != 0) {
+                    EmptyStateCard(
+                        title = s.emptyActivityTitle,
+                        subtitle = s.filterAll,
+                        actionLabel = s.filterAll,
+                        onAction = { filterIndex = 0 }
+                    )
+                } else {
+                    EmptyStateCard(
+                        title = s.emptyActivityTitle,
+                        subtitle = s.emptyActivitySubtitle
+                    )
+                }
             }
         } else {
             LazyColumn(
@@ -208,36 +305,50 @@ private fun ActivityRowCard(
     val (icon, tint, container) = when (log.type) {
         "SOS" -> Triple(
             Icons.Rounded.Sos,
-            MaterialTheme.colorScheme.error,
-            MaterialTheme.colorScheme.errorContainer
+            AccentCoral,
+            AccentCoral.copy(alpha = 0.16f)
         )
         "CHECK_IN" -> Triple(
             Icons.Rounded.CheckCircle,
-            StatusOnlineGreen,
-            StatusOnlineGreen.copy(alpha = 0.14f)
+            AccentEmerald,
+            AccentEmerald.copy(alpha = 0.16f)
         )
         "MEMBER" -> Triple(
             Icons.Rounded.PersonAdd,
-            MaterialTheme.colorScheme.secondary,
-            MaterialTheme.colorScheme.secondaryContainer
+            AccentIndigo,
+            AccentIndigo.copy(alpha = 0.16f)
+        )
+        "SYSTEM" -> Triple(
+            Icons.Rounded.NotificationsActive,
+            AccentAmber,
+            AccentAmber.copy(alpha = 0.16f)
         )
         else -> Triple(
             Icons.Rounded.Shield,
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.primaryContainer
+            AccentCyan,
+            AccentCyan.copy(alpha = 0.16f)
         )
     }
 
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.24f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.Top
         ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(tint)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
             Box(
                 modifier = Modifier
                     .size(44.dp)
@@ -307,7 +418,7 @@ private fun ActivityRowCard(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(s.openInMaps)
+                                Text(s.openInMaps, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
