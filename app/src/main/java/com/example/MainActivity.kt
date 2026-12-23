@@ -105,6 +105,7 @@ import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.LokasikuViewModel
 import com.example.viewmodel.UiEvent
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -134,7 +135,30 @@ class MainActivity : ComponentActivity() {
 private fun LokasikuAuthGate() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val auth = remember { Firebase.auth }
+    val auth = remember(context) {
+        runCatching {
+            if (FirebaseApp.getApps(context).isEmpty()) {
+                FirebaseApp.initializeApp(context)
+            }
+            if (FirebaseApp.getApps(context).isNotEmpty()) {
+                Firebase.auth
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    if (auth == null) {
+        LokasikuTheme(themeMode = ThemeMode.SYSTEM) {
+            AuthScreen(
+                isLoading = false,
+                errorMessage = "Konfigurasi Firebase (app/google-services.json) tidak ditemukan di APK ini. Unduh APK dari AI Studio atau sertakan file app/google-services.json saat membangun di GitHub agar aplikasi dapat terhubung.",
+                onGoogleSignInClick = {}
+            )
+        }
+        return
+    }
+
     var currentUser by remember { mutableStateOf<FirebaseUser?>(auth.currentUser) }
     var checkingAutoSignIn by remember { mutableStateOf(auth.currentUser == null) }
     var authLoading by remember { mutableStateOf(false) }
@@ -149,7 +173,7 @@ private fun LokasikuAuthGate() {
     }
 
     // Attempt silent Google auto-sign-in once on startup for returning users
-    LaunchedEffect(Unit) {
+    LaunchedEffect(auth) {
         if (auth.currentUser == null) {
             GoogleAuthHelper.attemptAutoSignIn(context, auth)
             currentUser = auth.currentUser
@@ -196,7 +220,24 @@ private fun LokasikuAuthGate() {
             )
         }
     } else {
-        val db = remember(context) { CloudRepository.getDatabase(context) }
+        val dbResult = remember(context) { runCatching { CloudRepository.getDatabase(context) } }
+        val db = dbResult.getOrNull()
+        if (db == null) {
+            LokasikuTheme(themeMode = ThemeMode.SYSTEM) {
+                AuthScreen(
+                    isLoading = false,
+                    errorMessage = dbResult.exceptionOrNull()?.localizedMessage
+                        ?: "Database cloud gagal dimuat. Coba buka ulang aplikasi.",
+                    onGoogleSignInClick = {
+                        scope.launch {
+                            GoogleAuthHelper.signOut(context, auth)
+                            currentUser = null
+                        }
+                    }
+                )
+            }
+            return
+        }
         val uid = user.uid
         key(uid) {
             val vm: LokasikuViewModel = viewModel(

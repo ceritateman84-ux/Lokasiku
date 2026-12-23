@@ -24,7 +24,10 @@ import com.example.data.UserSettings
 import com.example.location.LocationTracker
 import com.example.sos.SosHelper
 import com.example.util.PhoneUtils
+import android.Manifest
+import android.content.pm.PackageManager
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +50,7 @@ class LocationSharingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var tracker: LocationTracker
     private lateinit var settingsStore: SettingsDataStore
-    private lateinit var cloudRepository: CloudRepository
+    private var cloudRepository: CloudRepository? = null
     private lateinit var db: LokasikuDatabase
 
     private var currentSettings: UserSettings = UserSettings()
@@ -67,7 +70,23 @@ class LocationSharingService : Service() {
         const val ACTION_STOP = "com.example.lokasiku.ACTION_STOP_SHARING"
         private const val TAG = "LocationSharingService"
 
+        fun hasForegroundLocationPermission(context: Context): Boolean {
+            val fine = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarse = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            return fine || coarse
+        }
+
         fun start(context: Context) {
+            if (!hasForegroundLocationPermission(context)) {
+                Log.w(TAG, "Skipping foreground service start: location permission missing")
+                return
+            }
             val intent = Intent(context, LocationSharingService::class.java).apply {
                 action = ACTION_START
             }
@@ -88,31 +107,60 @@ class LocationSharingService : Service() {
         }
     }
 
+    private fun resolveCloudRepository(): CloudRepository? {
+        cloudRepository?.let { return it }
+        return runCatching {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+            if (FirebaseApp.getApps(this).isNotEmpty()) {
+                CloudRepository(this).also { cloudRepository = it }
+            } else {
+                null
+            }
+        }.onFailure { e ->
+            Log.w(TAG, "Firebase unavailable in service", e)
+        }.getOrNull()
+    }
+
     override fun onCreate() {
         super.onCreate()
         tracker = LocationTracker(this)
         settingsStore = SettingsDataStore(this)
-        cloudRepository = CloudRepository(this)
+        cloudRepository = resolveCloudRepository()
         db = LokasikuDatabase.getInstance(this)
         ensureChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            runCatching {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            }
             scope.launch {
-                settingsStore.setSharingEnabled(false)
-                cloudRepository.setOnline(false)
+                runCatching { settingsStore.setSharingEnabled(false) }
+                runCatching { resolveCloudRepository()?.setOnline(false) }
                 stopSelf()
             }
             return START_NOT_STICKY
         }
 
-        startForegroundSafely(buildNotification("Menyiapkan berbagi lokasi 24 jam..."))
+        if (!tracker.hasLocationPermission()) {
+            Log.w(TAG, "Stopping service: location permission not granted")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val started = startForegroundSafely(buildNotification("Menyiapkan berbagi lokasi 24 jam..."))
+        if (!started) {
+            return START_NOT_STICKY
+        }
 
         scope.launch {
             val settings = settingsStore.settingsFlow.first()
             currentSettings = settings
             if (!settings.sharingEnabled || !settings.bgConsent24h || !tracker.hasLocationPermission()) {
+                runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                 stopSelf()
                 return@launch
             }
@@ -125,11 +173,11 @@ class LocationSharingService : Service() {
             startBackgroundCloudListeners()
         }
 
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    private fun startForegroundSafely(notification: Notification) {
-        try {
+    private fun startForegroundSafely(notification: Notification): Boolean {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
                     NOTIF_ID,
@@ -139,9 +187,11 @@ class LocationSharingService : Service() {
             } else {
                 startForeground(NOTIF_ID, notification)
             }
+            true
         } catch (e: Exception) {
             Log.e(TAG, "startForeground failed", e)
             stopSelf()
+            false
         }
     }
 
@@ -169,7 +219,7 @@ class LocationSharingService : Service() {
             val minGapMs = (settings.updateIntervalSeconds.coerceIn(10, 300) * 1000L) - 1500L
             if (now - lastCloudPushMs >= minGapMs) {
                 lastCloudPushMs = now
-                cloudRepository.updateLiveTelemetry(
+                resolveCloudRepository()?.updateLiveTelemetry(
                     latitude = loc.latitude,
                     longitude = loc.longitude,
                     accuracyMeters = if (loc.hasAccuracy()) loc.accuracy else null,
@@ -215,7 +265,7 @@ class LocationSharingService : Service() {
                             resolved = true,
                         )
                     )
-                    cloudRepository.publishActivityEvent(
+                    resolveCloudRepository()?.publishActivityEvent(
                         ownerName = settings.userName.ifBlank { "Saya" },
                         ownerAvatarEmoji = settings.userAvatarEmoji,
                         type = eventType,
@@ -249,7 +299,7 @@ class LocationSharingService : Service() {
                 lastLowBatteryAlertMs = now
                 val title = "Baterai Lemah (${batteryPct}%)"
                 val detail = "${settings.userName.ifBlank { "Perangkat" }} tersisa $batteryPct% baterai"
-                cloudRepository.publishActivityEvent(
+                resolveCloudRepository()?.publishActivityEvent(
                     ownerName = settings.userName.ifBlank { "Saya" },
                     ownerAvatarEmoji = settings.userAvatarEmoji,
                     type = "LOW_BATTERY",
@@ -270,7 +320,7 @@ class LocationSharingService : Service() {
                 lastSpeedAlertMs = now
                 val title = "Peringatan Kecepatan ($currentKmh km/j)"
                 val detail = "Melebihi batas $limitKmh km/j"
-                cloudRepository.publishActivityEvent(
+                resolveCloudRepository()?.publishActivityEvent(
                     ownerName = settings.userName.ifBlank { "Saya" },
                     ownerAvatarEmoji = settings.userAvatarEmoji,
                     type = "SPEED_ALERT",
@@ -288,11 +338,12 @@ class LocationSharingService : Service() {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun startBackgroundCloudListeners() {
         listenersJob?.cancel()
-        val uid = Firebase.auth.currentUser?.uid ?: return
+        val repo = resolveCloudRepository() ?: return
+        val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: return
         val confirmedPhoneFlow = kotlinx.coroutines.flow.MutableStateFlow("")
         listenersJob = scope.launch {
             launch {
-                cloudRepository.observeOwnProfile(uid)
+                repo.observeOwnProfile(uid)
                     .catch { e -> Log.w(TAG, "profile listener stopped", e) }
                     .collect { profile ->
                         if (profile != null) {
@@ -305,7 +356,7 @@ class LocationSharingService : Service() {
                 confirmedPhoneFlow
                     .flatMapLatest { phone ->
                         if (phone.length >= 6) {
-                            cloudRepository.observeIncomingInvites(phone)
+                            repo.observeIncomingInvites(phone)
                                 .catch { e ->
                                     Log.w(TAG, "invite listener error", e)
                                     emit(emptyList())
@@ -329,7 +380,7 @@ class LocationSharingService : Service() {
                     }
             }
             launch {
-                cloudRepository.observeSharedActivity(uid)
+                repo.observeSharedActivity(uid)
                     .catch { e -> Log.w(TAG, "activity listener stopped", e) }
                     .collect { events ->
                         if (!initialActivityLoaded) {
@@ -354,16 +405,20 @@ class LocationSharingService : Service() {
 
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Berbagi Lokasi 24 Jam",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Menjaga berbagi lokasi real-time tetap aktif di latar belakang"
-                setShowBadge(false)
+            try {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "Berbagi Lokasi 24 Jam",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Menjaga berbagi lokasi real-time tetap aktif di latar belakang"
+                    setShowBadge(false)
+                }
+                val nm = getSystemService(NotificationManager::class.java)
+                nm?.createNotificationChannel(channel)
+            } catch (e: Exception) {
+                Log.w(TAG, "ensureChannel failed", e)
             }
-            val nm = getSystemService(NotificationManager::class.java)
-            nm?.createNotificationChannel(channel)
         }
     }
 
@@ -389,7 +444,7 @@ class LocationSharingService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Lokasiku • Berbagi Peta Aktif")
             .setContentText(text)
             .setOngoing(true)
@@ -402,8 +457,12 @@ class LocationSharingService : Service() {
     }
 
     private fun updateNotification(text: String) {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm?.notify(NOTIF_ID, buildNotification(text))
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.notify(NOTIF_ID, buildNotification(text))
+        } catch (e: Exception) {
+            Log.w(TAG, "updateNotification failed", e)
+        }
     }
 
     override fun onDestroy() {

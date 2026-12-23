@@ -23,16 +23,20 @@ object SosHelper {
 
     fun ensureNotificationChannel(context: Context, name: String, description: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                name,
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                this.description = description
-                enableVibration(true)
+            try {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    name,
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    this.description = description
+                    enableVibration(true)
+                }
+                val nm = context.getSystemService(NotificationManager::class.java)
+                nm?.createNotificationChannel(channel)
+            } catch (_: Exception) {
+                // Ignore OEM channel creation quirks safely
             }
-            val nm = context.getSystemService(NotificationManager::class.java)
-            nm?.createNotificationChannel(channel)
         }
     }
 
@@ -45,7 +49,7 @@ object SosHelper {
             if (!granted) return
         }
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -54,8 +58,8 @@ object SosHelper {
             .build()
         try {
             NotificationManagerCompat.from(context).notify(id, notif)
-        } catch (_: SecurityException) {
-            // Permission revoked mid-flight; ignore safely
+        } catch (_: Exception) {
+            // Permission revoked or OEM rejected notification; ignore safely
         }
     }
 

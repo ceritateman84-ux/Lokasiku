@@ -63,15 +63,17 @@ private val EsriSatelliteTileSource = object : OnlineTileSourceBase(
 }
 
 private fun configureOsmdroid(context: Context) {
-    val cfg = Configuration.getInstance()
-    val appCtx = context.applicationContext
-    cfg.userAgentValue = "Lokasiku/1.0 (${appCtx.packageName})"
-    val basePath = File(appCtx.cacheDir, "osmdroid").apply { mkdirs() }
-    val tileCache = File(basePath, "tiles").apply { mkdirs() }
-    cfg.osmdroidBasePath = basePath
-    cfg.osmdroidTileCache = tileCache
-    cfg.tileFileSystemCacheMaxBytes = 128L * 1024L * 1024L
-    cfg.tileFileSystemCacheTrimBytes = 96L * 1024L * 1024L
+    runCatching {
+        val cfg = Configuration.getInstance()
+        val appCtx = context.applicationContext
+        cfg.userAgentValue = "Lokasiku/1.0 (${appCtx.packageName})"
+        val basePath = File(appCtx.cacheDir, "osmdroid").apply { mkdirs() }
+        val tileCache = File(basePath, "tiles").apply { mkdirs() }
+        cfg.osmdroidBasePath = basePath
+        cfg.osmdroidTileCache = tileCache
+        cfg.tileFileSystemCacheMaxBytes = 128L * 1024L * 1024L
+        cfg.tileFileSystemCacheTrimBytes = 96L * 1024L * 1024L
+    }
 }
 
 private fun createUserPinDrawable(context: Context, isSos: Boolean): BitmapDrawable {
@@ -285,17 +287,17 @@ fun LiveOsmMap(
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_RESUME -> runCatching { mapView.onResume() }
+                Lifecycle.Event.ON_PAUSE -> runCatching { mapView.onPause() }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        mapView.onResume()
+        runCatching { mapView.onResume() }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            mapView.onPause()
-            mapView.onDetach()
+            runCatching { mapView.onPause() }
+            runCatching { mapView.onDetach() }
         }
     }
 

@@ -28,7 +28,10 @@ abstract class LokasikuDatabase : RoomDatabase() {
                     context.applicationContext,
                     LokasikuDatabase::class.java,
                     "lokasiku_db"
-                ).build().also { instance = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { instance = it }
             }
     }
 }

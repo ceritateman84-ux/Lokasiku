@@ -448,8 +448,12 @@ fun MapScreen(
                         }
                         Surface(
                             onClick = {
-                                focusTarget = friend.latitude!! to friend.longitude!!
-                                focusRequestId++
+                                val fLat = friend.latitude
+                                val fLng = friend.longitude
+                                if (fLat != null && fLng != null) {
+                                    focusTarget = fLat to fLng
+                                    focusRequestId++
+                                }
                             },
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
