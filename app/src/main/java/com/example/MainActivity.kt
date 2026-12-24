@@ -152,8 +152,10 @@ private fun LokasikuAuthGate() {
         LokasikuTheme(themeMode = ThemeMode.SYSTEM) {
             AuthScreen(
                 isLoading = false,
-                errorMessage = "Konfigurasi Firebase (app/google-services.json) tidak ditemukan di APK ini. Unduh APK dari AI Studio atau sertakan file app/google-services.json saat membangun di GitHub agar aplikasi dapat terhubung.",
-                onGoogleSignInClick = {}
+                errorMessage = "Konfigurasi Firebase (app/google-services.json) tidak ditemukan di APK ini. Unduh APK langsung dari AI Studio atau sertakan app/google-services.json dan debug.keystore.base64 di GitHub sebelum membangun APK.",
+                onGoogleSignInClick = {},
+                signInEnabled = false,
+                buttonLabel = "Konfigurasi Firebase Diperlukan"
             )
         }
         return
@@ -233,7 +235,8 @@ private fun LokasikuAuthGate() {
                             GoogleAuthHelper.signOut(context, auth)
                             currentUser = null
                         }
-                    }
+                    },
+                    buttonLabel = "Keluar & Coba Lagi"
                 )
             }
             return

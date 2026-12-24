@@ -60,6 +60,8 @@ fun AuthScreen(
     isLoading: Boolean,
     errorMessage: String?,
     onGoogleSignInClick: () -> Unit,
+    signInEnabled: Boolean = true,
+    buttonLabel: String = "Masuk dengan Google",
 ) {
     Box(
         modifier = Modifier
@@ -104,7 +106,7 @@ fun AuthScreen(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    DeepNavy.copy(alpha = 0.72f)
+                                    DeepNavy.copy(alpha = 0.88f)
                                 )
                             )
                         )
@@ -214,11 +216,13 @@ fun AuthScreen(
 
                     Button(
                         onClick = onGoogleSignInClick,
-                        enabled = !isLoading,
+                        enabled = signInEnabled && !isLoading,
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = AccentIndigo,
-                            contentColor = Color.White
+                            contentColor = Color.White,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -245,7 +249,7 @@ fun AuthScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Masuk dengan Google",
+                                text = buttonLabel,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
