@@ -383,8 +383,12 @@ private fun MainScaffold(
                         .padding(bottom = if (useRail) 12.dp else 82.dp)
                 )
             }
-        ) { _ ->
-            Row(modifier = Modifier.fillMaxSize()) {
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
                 if (useRail) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
