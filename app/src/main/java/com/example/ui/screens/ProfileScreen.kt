@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
@@ -96,6 +101,7 @@ import com.example.ui.theme.AccentIndigo
 import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ThemeMode
+import com.example.util.LokasikuIdUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -296,6 +302,44 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val myLokasikuId = remember(settings.userPhone) {
+                            LokasikuIdUtils.encodeFromPhone(settings.userPhone)
+                        }
+                        if (myLokasikuId.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = AccentIndigo.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, AccentIndigo.copy(alpha = 0.28f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable {
+                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cb?.setPrimaryClip(ClipData.newPlainText("ID Lokasiku", myLokasikuId))
+                                        Toast.makeText(context, "ID Lokasiku disalin: $myLokasikuId", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .testTag("profile_lokasiku_id_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "ID: $myLokasikuId",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AccentIndigo
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = "Salin ID Lokasiku",
+                                        tint = AccentIndigo,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
                         if (settings.userStatus.isNotBlank()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(

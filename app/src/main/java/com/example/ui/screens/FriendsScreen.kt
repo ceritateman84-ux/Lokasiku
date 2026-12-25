@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
@@ -98,6 +103,7 @@ import com.example.ui.theme.AccentIndigo
 import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.StatusOnlineGreen
+import com.example.util.LokasikuIdUtils
 import com.example.util.PhoneUtils
 
 @Composable
@@ -133,6 +139,8 @@ fun FriendsScreen(
         outgoingInvites.filter { it.status == "pending" || it.status == "declined" }
     }
 
+    val myLokasikuId = remember(myUserPhone) { LokasikuIdUtils.encodeFromPhone(myUserPhone) }
+
     val filteredCloud = remember(cloudFriends, filterIndex, searchQuery) {
         val byTab = when (filterIndex) {
             1 -> cloudFriends.filter { it.online }
@@ -142,7 +150,8 @@ fun FriendsScreen(
         if (searchQuery.isBlank()) byTab
         else byTab.filter {
             it.name.contains(searchQuery, ignoreCase = true) ||
-                it.phoneDisplay.contains(searchQuery, ignoreCase = true)
+                it.phoneDisplay.contains(searchQuery, ignoreCase = true) ||
+                LokasikuIdUtils.encodeFromPhone(it.phoneNormalized).contains(searchQuery, ignoreCase = true)
         }
     }
 
@@ -159,8 +168,33 @@ fun FriendsScreen(
         }
     }
 
+    val copyMyId: () -> Unit = {
+        if (myLokasikuId.isNotEmpty()) {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(ClipData.newPlainText("ID Lokasiku", myLokasikuId))
+            Toast.makeText(context, "ID Lokasiku disalin: $myLokasikuId", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val shareMyId: () -> Unit = {
+        if (myLokasikuId.isNotEmpty()) {
+            val msg = "Tambahkan aku di Lokasiku!\nID Lokasiku: $myLokasikuId\nNomor WA: $myUserPhone\nSetelah ku-acc, lokasi kita langsung muncul real-time di peta."
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, msg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(Intent.createChooser(shareIntent, "Bagikan ID Lokasiku").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            }
+        }
+    }
+
     val openWhatsAppInvite: (String) -> Unit = { phoneNorm ->
-        val msg = "Hai! Aku ($myUserName) mengundangmu terhubung di aplikasi Lokasiku agar kita bisa saling melihat lokasi secara real-time. Daftar dengan nomor WhatsApp ini (+$phoneNorm) lalu terima permintaan pertemananku!"
+        val idLine = if (myLokasikuId.isNotEmpty()) "ID Lokasikuku: $myLokasikuId. " else ""
+        val msg = "Hai! Aku ($myUserName) mengundangmu terhubung di aplikasi Lokasiku agar kita bisa saling melihat lokasi secara real-time. ${idLine}Masuk dengan nomor WhatsApp ini (+$phoneNorm) lalu terima permintaan pertemananku!"
         val url = PhoneUtils.buildWhatsAppInviteUrl(phoneNorm, msg)
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
@@ -276,26 +310,70 @@ fun FriendsScreen(
                 }
             }
 
-            // My WA Number quick info
+            // My Unique Lokasiku ID & WA Number card
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = AccentIndigo.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, AccentIndigo.copy(alpha = 0.22f)),
+                    shape = RoundedCornerShape(20.dp),
+                    color = AccentIndigo.copy(alpha = 0.09f),
+                    border = BorderStroke(1.dp, AccentIndigo.copy(alpha = 0.28f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = AccentIndigo, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = "Nomor WA kamu: ${myUserPhone.ifBlank { "Belum diatur" }} • Teman yang sudah menerima otomatis muncul di peta",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(AccentIndigo.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.LocationOn,
+                                contentDescription = null,
+                                tint = AccentIndigo,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ID Lokasiku Kamu",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AccentIndigo,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = myLokasikuId.ifBlank { "Isi nomor WA di Profil" },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "WA: ${myUserPhone.ifBlank { "Belum diatur" }} • Unik per nomor",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (myLokasikuId.isNotEmpty()) {
+                            IconButton(
+                                onClick = copyMyId,
+                                modifier = Modifier.testTag("copy_my_lokasiku_id_button")
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin ID Lokasiku", tint = AccentIndigo)
+                            }
+                            IconButton(
+                                onClick = shareMyId,
+                                modifier = Modifier.testTag("share_my_lokasiku_id_button")
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = "Bagikan ID Lokasiku", tint = AccentEmerald)
+                            }
+                        }
                     }
                 }
             }
@@ -458,12 +536,12 @@ fun FriendsScreen(
     if (showInviteDialog) {
         SendInviteDialog(
             onDismiss = { showInviteDialog = false },
-            onSendInvite = { nameHint, phone, shareViaWa ->
+            onSendInvite = { nameHint, idOrPhone, shareViaWa ->
                 showInviteDialog = false
-                onSendInvite(nameHint, phone)
+                onSendInvite(nameHint, idOrPhone)
                 if (shareViaWa) {
-                    val norm = PhoneUtils.normalizePhone(phone)
-                    if (norm.length >= 6) openWhatsAppInvite(norm)
+                    val norm = LokasikuIdUtils.resolveTargetPhone(idOrPhone)
+                    if (norm != null) openWhatsAppInvite(norm)
                 }
             }
         )
@@ -551,8 +629,13 @@ private fun IncomingInviteCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val senderId = remember(invite.fromPhone) { LokasikuIdUtils.encodeFromPhone(invite.fromPhone) }
                     Text(
-                        text = "+${invite.fromPhone} • Ingin berbagi lokasi real-time",
+                        text = listOfNotNull(
+                            senderId.takeIf { it.isNotEmpty() },
+                            "+${invite.fromPhone}",
+                            "Ingin berbagi lokasi real-time"
+                        ).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -628,10 +711,13 @@ private fun OutgoingInviteCard(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
+                val targetId = remember(invite.toPhone) { LokasikuIdUtils.encodeFromPhone(invite.toPhone) }
                 Text(
-                    text = "+${invite.toPhone}",
+                    text = if (targetId.isNotEmpty()) "$targetId • +${invite.toPhone}" else "+${invite.toPhone}",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = if (declined) "Ditolak • Ketuk WA untuk undang ulang"
@@ -732,8 +818,15 @@ private fun CloudFriendCard(
                             )
                         }
                     }
+                    val friendId = remember(friend.phoneNormalized) {
+                        LokasikuIdUtils.encodeFromPhone(friend.phoneNormalized)
+                    }
                     Text(
-                        text = "${friend.phoneDisplay} • $relTime",
+                        text = listOfNotNull(
+                            friendId.takeIf { it.isNotEmpty() },
+                            friend.phoneDisplay,
+                            relTime
+                        ).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -815,19 +908,25 @@ private fun CloudFriendCard(
 @Composable
 private fun SendInviteDialog(
     onDismiss: () -> Unit,
-    onSendInvite: (nameHint: String, phone: String, shareViaWa: Boolean) -> Unit,
+    onSendInvite: (nameHint: String, idOrPhone: String, shareViaWa: Boolean) -> Unit,
 ) {
     var nameHint by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("+62") }
+    var targetInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val resolvedPhone = remember(targetInput) { LokasikuIdUtils.resolveTargetPhone(targetInput) }
+    val looksLikeId = remember(targetInput) { LokasikuIdUtils.isIdInput(targetInput) }
+    val previewId = remember(resolvedPhone) {
+        resolvedPhone?.let { LokasikuIdUtils.encodeFromPhone(it) }.orEmpty()
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tambah Teman via Nomor WA") },
+        title = { Text("Tambah Teman via ID / Nomor WA") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Masukkan nomor WhatsApp teman. Saat mereka mendaftar atau masuk ke Lokasiku dengan nomor tersebut, mereka otomatis menerima notifikasi pertemanan — dan setelah diterima, posisi HP mereka langsung tampil real-time di petamu!",
+                    text = "Masukkan ID Lokasiku teman (contoh: LK-...) atau nomor WhatsApp (contoh: 081234567890). Teman langsung menerima notifikasi — dan begitu diterima, lokasi HP mereka muncul real-time di petamu!",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -839,15 +938,36 @@ private fun SendInviteDialog(
                     modifier = Modifier.fillMaxWidth().testTag("invite_name_input")
                 )
                 OutlinedTextField(
-                    value = phone,
+                    value = targetInput,
                     onValueChange = {
-                        phone = it
+                        targetInput = it
                         errorMsg = null
                     },
-                    label = { Text("Nomor WhatsApp teman") },
-                    placeholder = { Text("Contoh: 081234567890") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    label = { Text("ID Lokasiku atau Nomor WhatsApp") },
+                    placeholder = { Text("LK-... atau 081234567890") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                     singleLine = true,
+                    supportingText = {
+                        when {
+                            targetInput.isBlank() -> Unit
+                            resolvedPhone != null && looksLikeId -> Text(
+                                text = "ID valid ✓ (WA: +$resolvedPhone)",
+                                color = AccentEmerald
+                            )
+                            resolvedPhone != null -> Text(
+                                text = "WA valid ✓ (ID: $previewId)",
+                                color = AccentEmerald
+                            )
+                            looksLikeId -> Text(
+                                text = "Format ID Lokasiku belum lengkap / salah ketik",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            else -> Text(
+                                text = "Minimal 8 digit nomor WA atau kode LK-...",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("invite_phone_input")
                 )
                 errorMsg?.let { msg ->
@@ -866,11 +986,11 @@ private fun SendInviteDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
                     onClick = {
-                        if (!PhoneUtils.isValidWaPhone(phone)) {
-                            errorMsg = "Nomor WhatsApp tidak valid"
+                        if (resolvedPhone == null) {
+                            errorMsg = if (looksLikeId) "ID Lokasiku tidak valid" else "Nomor WhatsApp atau ID tidak valid"
                             return@OutlinedButton
                         }
-                        onSendInvite(nameHint.trim(), phone.trim(), true)
+                        onSendInvite(nameHint.trim(), targetInput.trim(), true)
                     },
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -878,11 +998,11 @@ private fun SendInviteDialog(
                 }
                 Button(
                     onClick = {
-                        if (!PhoneUtils.isValidWaPhone(phone)) {
-                            errorMsg = "Nomor WhatsApp tidak valid"
+                        if (resolvedPhone == null) {
+                            errorMsg = if (looksLikeId) "ID Lokasiku tidak valid" else "Nomor WhatsApp atau ID tidak valid"
                             return@Button
                         }
-                        onSendInvite(nameHint.trim(), phone.trim(), false)
+                        onSendInvite(nameHint.trim(), targetInput.trim(), false)
                     },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("invite_send_button")

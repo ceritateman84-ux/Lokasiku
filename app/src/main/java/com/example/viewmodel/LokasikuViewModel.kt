@@ -25,6 +25,7 @@ import com.example.location.LocationTracker
 import com.example.service.LocationSharingService
 import com.example.sos.SosHelper
 import com.example.ui.theme.ThemeMode
+import com.example.util.LokasikuIdUtils
 import com.example.util.PhoneUtils
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -265,8 +266,13 @@ class LokasikuViewModel(
                     _incomingInvites.value = invites
                     invites.forEach { inv ->
                         if (knownIncomingIds.add(inv.id)) {
+                            val senderId = LokasikuIdUtils.encodeFromPhone(inv.fromPhone)
                             val title = "Permintaan Pertemanan Baru"
-                            val body = "${inv.fromAvatarEmoji} ${inv.fromName} (+${inv.fromPhone}) ingin terhubung di Lokasiku."
+                            val body = if (senderId.isNotEmpty()) {
+                                "${inv.fromAvatarEmoji} ${inv.fromName} ($senderId • +${inv.fromPhone}) ingin berteman di Lokasiku."
+                            } else {
+                                "${inv.fromAvatarEmoji} ${inv.fromName} (+${inv.fromPhone}) ingin terhubung di Lokasiku."
+                            }
                             SosHelper.showAlertNotification(
                                 appContext,
                                 id = 5000 + (inv.id.hashCode() and 0x7FFF),
@@ -296,8 +302,10 @@ class LokasikuViewModel(
                         invites.forEach { inv ->
                             val prev = knownOutgoingStatus.put(inv.id, inv.status)
                             if (prev == "pending" && inv.status == "accepted") {
-                                val friendName = inv.toName?.ifBlank { null } ?: "+${inv.toPhone}"
-                                val msg = "🎉 $friendName menerima pertemanan! Posisi kini terhubung real-time."
+                                val targetId = LokasikuIdUtils.encodeFromPhone(inv.toPhone)
+                                val friendName = inv.toName?.ifBlank { null }
+                                    ?: targetId.ifBlank { "+${inv.toPhone}" }
+                                val msg = "🎉 $friendName menerima pertemanan! Lokasi kini muncul real-time di peta."
                                 SosHelper.showAlertNotification(
                                     appContext,
                                     id = 5500 + (inv.id.hashCode() and 0x7FFF),
@@ -709,16 +717,27 @@ class LokasikuViewModel(
         viewModelScope.launch { repository.setSpeedAlertKmh(kmh) }
     }
 
-    // ---- Cloud Friend Invites by WhatsApp Phone ----
-    fun sendFriendInviteByPhone(nameHint: String, phoneRaw: String) {
+    // ---- Cloud Friend Invites by Lokasiku ID or WhatsApp Phone ----
+    fun sendFriendInviteByPhone(nameHint: String, inputRaw: String) {
         viewModelScope.launch {
             val s = uiState.value.settings
             if (!PhoneUtils.isValidWaPhone(s.userPhone)) {
                 _events.emit(UiEvent.Snackbar("Lengkapi nomor WhatsApp kamu di tab Profil terlebih dahulu"))
                 return@launch
             }
-            if (!PhoneUtils.isValidWaPhone(phoneRaw)) {
-                _events.emit(UiEvent.Snackbar("Nomor WhatsApp teman tidak valid"))
+            val resolvedPhone = LokasikuIdUtils.resolveTargetPhone(inputRaw)
+            if (resolvedPhone == null) {
+                val msg = if (LokasikuIdUtils.isIdInput(inputRaw)) {
+                    "ID Lokasiku tidak valid. Periksa kembali kode ID temanmu."
+                } else {
+                    "Nomor WhatsApp atau ID teman tidak valid"
+                }
+                _events.emit(UiEvent.Snackbar(msg))
+                return@launch
+            }
+            val myNorm = PhoneUtils.normalizePhone(s.userPhone)
+            if (resolvedPhone == myNorm) {
+                _events.emit(UiEvent.Snackbar("Tidak bisa menambahkan ID atau nomor WA sendiri"))
                 return@launch
             }
             if (!profileReadyOnCloud) {
@@ -728,17 +747,18 @@ class LokasikuViewModel(
                 fromName = s.userName.ifBlank { "Teman" },
                 fromPhoneRaw = s.userPhone,
                 fromAvatarEmoji = s.userAvatarEmoji,
-                targetPhoneRaw = phoneRaw,
+                targetPhoneRaw = resolvedPhone,
             )
             result.onSuccess { invite ->
+                val targetId = LokasikuIdUtils.encodeFromPhone(invite.toPhone)
                 _events.emit(
-                    UiEvent.Snackbar("Undangan dikirim ke +${invite.toPhone}! Mereka akan menerima notifikasi saat membuka Lokasiku.")
+                    UiEvent.Snackbar("Permintaan dikirim ke $targetId (+${invite.toPhone})! Teman akan langsung menerima notifikasi.")
                 )
                 repository.addLog(
                     ActivityLog(
                         type = "MEMBER",
-                        title = "Undangan Dikirim: ${nameHint.ifBlank { "+${invite.toPhone}" }}",
-                        detail = "+${invite.toPhone}",
+                        title = "Undangan Dikirim: ${nameHint.ifBlank { targetId.ifBlank { "+${invite.toPhone}" } }}",
+                        detail = "$targetId • +${invite.toPhone}",
                         resolved = true
                     )
                 )

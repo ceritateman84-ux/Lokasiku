@@ -61,6 +61,7 @@ import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentIndigo
 import com.example.ui.theme.ThemeMode
+import com.example.util.LokasikuIdUtils
 
 @Composable
 fun OnboardingScreen(
@@ -236,7 +237,12 @@ fun OnboardingScreen(
                 leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 isError = phoneError != null,
-                supportingText = phoneError?.let { { Text(it) } },
+                supportingText = phoneError?.let { { Text(it) } } ?: run {
+                    val previewId = remember(phone) { LokasikuIdUtils.encodeFromPhone(phone) }
+                    if (previewId.isNotEmpty()) {
+                        { Text("ID Lokasiku unik kamu: $previewId", color = MaterialTheme.colorScheme.primary) }
+                    } else null
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
