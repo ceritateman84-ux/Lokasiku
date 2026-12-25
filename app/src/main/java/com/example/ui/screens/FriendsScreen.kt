@@ -660,14 +660,14 @@ private fun CloudFriendCard(
     onRemove: () -> Unit,
 ) {
     val s = LocalAppStrings.current
-    val hasCoords = friend.latitude != null && friend.longitude != null && friend.sharingEnabled
-    val distanceLabel = if (
-        telemetry.latitude != null && telemetry.longitude != null && hasCoords
-    ) {
+    val fLat = friend.latitude
+    val fLng = friend.longitude
+    val tLat = telemetry.latitude
+    val tLng = telemetry.longitude
+    val hasCoords = fLat != null && fLng != null && friend.sharingEnabled
+    val distanceLabel = if (tLat != null && tLng != null && fLat != null && fLng != null && friend.sharingEnabled) {
         LocationTracker.formatDistance(
-            LocationTracker.distanceMeters(
-                telemetry.latitude, telemetry.longitude, friend.latitude!!, friend.longitude!!
-            )
+            LocationTracker.distanceMeters(tLat, tLng, fLat, fLng)
         )
     } else null
     val updatedMs = friend.updatedAt?.toDate()?.time ?: 0L
@@ -850,9 +850,9 @@ private fun SendInviteDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("invite_phone_input")
                 )
-                if (errorMsg != null) {
+                errorMsg?.let { msg ->
                     Text(
-                        text = errorMsg!!,
+                        text = msg,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -1037,8 +1037,8 @@ private fun MemberEditorDialog(
                     }
                     Switch(checked = emergency, onCheckedChange = { emergency = it })
                 }
-                if (errorMsg != null) {
-                    Text(errorMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                errorMsg?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         },

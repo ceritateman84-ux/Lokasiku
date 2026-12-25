@@ -182,12 +182,12 @@ class CloudRepository(
                     "online" to online,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
-                if (latitude != null && longitude != null) {
+                if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
                     updates["latitude"] = latitude.coerceIn(-90.0, 90.0)
                     updates["longitude"] = longitude.coerceIn(-180.0, 180.0)
                 }
-                accuracyMeters?.let { updates["accuracyMeters"] = it.coerceIn(0.0, 50000.0) }
-                speedMps?.let { updates["speedMps"] = it.coerceIn(0.0, 300.0) }
+                accuracyMeters?.takeIf { it.isFinite() }?.let { updates["accuracyMeters"] = it.coerceIn(0.0, 50000.0) }
+                speedMps?.takeIf { it.isFinite() }?.let { updates["speedMps"] = it.coerceIn(0.0, 300.0) }
                 batteryPercent?.let { updates["batteryPercent"] = it.coerceIn(0, 100) }
                 charging?.let { updates["charging"] = it }
                 docRef.update(updates.filterValues { it != null }).await()
@@ -208,12 +208,12 @@ class CloudRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
-                if (latitude != null && longitude != null) {
+                if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
                     payload["latitude"] = latitude.coerceIn(-90.0, 90.0)
                     payload["longitude"] = longitude.coerceIn(-180.0, 180.0)
                 }
-                accuracyMeters?.let { payload["accuracyMeters"] = it.coerceIn(0.0, 50000.0) }
-                speedMps?.let { payload["speedMps"] = it.coerceIn(0.0, 300.0) }
+                accuracyMeters?.takeIf { it.isFinite() }?.let { payload["accuracyMeters"] = it.coerceIn(0.0, 50000.0) }
+                speedMps?.takeIf { it.isFinite() }?.let { payload["speedMps"] = it.coerceIn(0.0, 300.0) }
                 batteryPercent?.let { payload["batteryPercent"] = it.coerceIn(0, 100) }
                 charging?.let { payload["charging"] = it }
                 docRef.set(payload.filterValues { it != null }, SetOptions.merge()).await()
@@ -247,14 +247,14 @@ class CloudRepository(
                 "online" to online,
                 "updatedAt" to FieldValue.serverTimestamp(),
             )
-            if (sharingEnabled && latitude != null && longitude != null) {
+            if (sharingEnabled && latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
                 updates["latitude"] = latitude.coerceIn(-90.0, 90.0)
                 updates["longitude"] = longitude.coerceIn(-180.0, 180.0)
             }
-            if (sharingEnabled && accuracyMeters != null) {
+            if (sharingEnabled && accuracyMeters != null && accuracyMeters.isFinite()) {
                 updates["accuracyMeters"] = accuracyMeters.toDouble().coerceIn(0.0, 50000.0)
             }
-            if (sharingEnabled && speedMps != null) {
+            if (sharingEnabled && speedMps != null && speedMps.isFinite()) {
                 updates["speedMps"] = speedMps.toDouble().coerceIn(0.0, 300.0)
             }
             batteryPercent?.let { updates["batteryPercent"] = it.coerceIn(0, 100) }
